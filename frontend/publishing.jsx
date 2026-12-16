@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Ao3Panel } from './ao3.jsx';
 import { PageHeading } from './dashboard.jsx';
 import { filterChapters } from './fiction-library.jsx';
 import { fictionName } from '../shared/fiction.mjs';
@@ -67,20 +66,25 @@ function ChapterPicker({ chapters, story, selected, link, tab }) {
 }
 
 export function PublishingPage({ selected, story, chapters, drafts, plans, tab, api, onRefresh, link }) {
-  const eligible = chapters.filter(chapter => chapter.story && Number(chapter.number) >= 2 && Number.isInteger(Number(chapter.number)));
-  const draftChapter = eligible.find(chapter => chapter.id === selected?.id);
   const chapterIds = new Set(chapters.map(chapter => chapter.id));
   return <div className="page-content publishing-page">
     <a className="text-link book-back" href={link({ page: 'library', story })}>← Fiction contents</a>
-    <PageHeading title="Publishing">{fictionName(story)} · Draft uploads and release plans</PageHeading>
+    <PageHeading title="Publishing">{fictionName(story)} · Chapter preparation and release plans</PageHeading>
     <nav className="page-tabs" aria-label="Publishing sections">
-      <a aria-current={tab === 'drafts' ? 'page' : undefined} href={link({ page: 'upload', story, chapter: draftChapter?.id })}>Draft upload</a>
+      <a aria-current={tab === 'drafts' ? 'page' : undefined} href={link({ page: 'upload', story, chapter: selected?.id })}>Draft preparation</a>
       <a aria-current={tab === 'schedule' ? 'page' : undefined} href={link({ page: 'upload', story, tab: 'schedule', chapter: selected?.id })}>Upload schedule</a>
     </nav>
     {tab === 'schedule' ? <Schedule chapters={chapters} selected={selected} story={story} plans={plans.filter(plan => chapterIds.has(plan.chapter_id))} drafts={drafts} api={api} onRefresh={onRefresh} link={link} /> :
-      eligible.length ? <>
-        <ChapterPicker key={draftChapter?.id ?? 'none'} chapters={eligible} story={story} selected={draftChapter} link={link} />
-        {draftChapter && <Ao3Panel key={draftChapter.id} chapter={draftChapter} api={api} />}
-      </> : <p className="surface empty-section">Import a numbered chapter for an existing story to start an AO3 draft.</p>}
+      chapters.length ? <>
+        <ChapterPicker key={selected?.id ?? 'none'} {...{ chapters, story, selected, link }} />
+        <section className="surface publishing-card">
+          <h2>Prepare a draft</h2>
+          <p>Automatic AO3 uploads are paused. Open AO3 in a new tab in this browser to review your drafts.</p>
+          <div className="actions">
+            {selected && <a className="secondary" href={link({ page: 'preview', chapter: selected.id, story })}>Open chapter preview and HTML</a>}
+            <a className="secondary" href="https://archiveofourown.org/" target="_blank" rel="noopener noreferrer">Open AO3</a>
+          </div>
+        </section>
+      </> : <p className="surface empty-section">Import a chapter to prepare a draft or save a release date.</p>}
   </div>;
 }

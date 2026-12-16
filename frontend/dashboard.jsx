@@ -41,7 +41,7 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
       <section aria-labelledby="chapter-workflow-title">
         <h2 id="chapter-workflow-title">Chapter workflow</h2>
         <div className="task-list">
-          <Task glyph="↓" title="Import" description="Bring in one chapter from Drive or a local file." link={link} target={{ page: 'import' }} />
+          <Task glyph="↓" title="Import" description="Bring in chapters from local files or Google Drive." link={link} target={{ page: 'import' }} />
           <Task glyph="◫" title="Chapter preview" description="Read the formatted chapter or inspect its AO3 HTML." link={link} target={{ page: 'preview', chapter: featured?.id }} />
           <Task glyph="✓" title="Editorial Studio" description="Check the text or compare saved revisions." link={link} target={{ page: 'editorial' }} />
         </div>
@@ -50,8 +50,9 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
         <h2 id="connections-title">Connections and releases</h2>
         <div className="connection-card">
           <div><span><strong>Google Drive</strong><small>Chapter import</small></span><a href={link({ page: 'import', source: 'drive' })} className="status-tag">{drive ? drive.connected ? 'Connected' : 'Set up' : 'Check connection'}</a></div>
-          {!publicBuild && <><div><span><strong>Archive of Our Own</strong><small>{pending ? `${pending} unverified ${pending === 1 ? 'attempt' : 'attempts'}` : 'Draft upload and verification'}</small></span><a href={link({ page: 'upload' })} className="status-tag">{verified ? 'Drafts' : 'Set up'}</a></div>
-            <div><span><strong>Release schedule</strong><small>Local release plans</small></span><a href={link({ page: 'upload', tab: 'schedule' })} className="status-tag">{plans.length ? `${plans.length} planned` : 'Open'}</a></div></>}
+          <div><span><strong>Publishing</strong><small>{pending ? `${pending} unverified draft attempts` : 'Draft preparation and release plans'}</small></span>
+            <a href={link({ page: 'upload' })} className="status-tag">Open</a></div>
+          <div><span><strong>Release schedule</strong><small>Local release plans</small></span><a href={link({ page: 'upload', tab: 'schedule' })} className="status-tag">{plans.length ? `${plans.length} planned` : 'Open'}</a></div>
         </div>
       </section>
     </div>
@@ -63,6 +64,7 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
         <span className="story-mark" aria-hidden="true">{fictionName(story)[0]}</span><span><strong>{fictionName(story)}</strong><small>{items.length} local {items.length === 1 ? 'chapter' : 'chapters'}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
       </a>)}</div>
     </section>
+    <footer><a className="text-link" href="/privacy.html">Privacy policy</a></footer>
   </div>;
 }
 

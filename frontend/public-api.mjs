@@ -87,13 +87,30 @@ export async function publicApi(path, options = {}) {
     });
     return { title };
   }
+  if (route === '/api/ao3/schedule' && method === 'POST') {
+    const { chapterId, planAt, timeZone } = asJson(options);
+    if (typeof planAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(planAt) ||
+        !(Date.parse(planAt) > Date.now())) fail('Choose a future date and time.');
+    if (typeof timeZone !== 'string' || !/^[\w/+.-]{1,100}$/.test(timeZone)) fail('The device time zone could not be read.');
+    new Intl.DateTimeFormat('en', { timeZone });
+    const plan = { chapter_id: chapterId, plan_at: planAt, time_zone: timeZone };
+    await updateBrowser(storageKey, saved => {
+      const state = saved ?? initial();
+      if (!currentChapters(state).some(item => item.id === chapterId)) fail('Choose a chapter from the local library.');
+      state.plans = [...(state.plans ?? []).filter(item => item.chapter_id !== chapterId), plan];
+      return state;
+    });
+    return { plan };
+  }
   if (route.startsWith('/api/workspace/records') && ['POST', 'PUT'].includes(method)) {
     const data = asJson(options);
     let record;
     await updateBrowser(storageKey, stored => {
       const state = stored ?? initial();
-      const type = recordTypes[data.kind];
-      if (!type || !data.title?.trim() || (!data.story && !type.universal)) fail('Enter a title and choose a fiction.');
+      const type = Object.hasOwn(recordTypes, data.kind) ? recordTypes[data.kind] : null;
+      if (!type || typeof data.title !== 'string' || !data.title.trim() || data.title.length > 200 ||
+          typeof data.story !== 'string' || (!data.story && !type.universal) || typeof data.body !== 'string' ||
+          data.body.length > 150000) fail('Enter a title, reference text and scope within their size limits.');
       const prior = state.records.find(item => item.id === data.id);
       if (method === 'PUT' && (!prior || prior.revision !== data.revision)) fail('Reload the record before saving a new revision.');
       record = { ...data, id: prior?.id ?? crypto.randomUUID(), revision: (prior?.revision ?? 0) + 1, updated: new Date().toISOString() };
@@ -120,7 +137,7 @@ export async function publicApi(path, options = {}) {
     const chapter = state.chapters.find(item => item.id === route.split('/').at(-1));
     return { passages: chapter ? chapterPassages(chapter.html) : [] };
   }
-  if (route === '/api/workspace/audit') return auditFiction(state.records.filter(item => item.story === story || !item.story && item.kind === 'canon'),
+  if (route === '/api/workspace/audit') return auditFiction(state.records.filter(item => item.story === story || !item.story && ['canon', 'knowledge', 'learning'].includes(item.kind)),
     chapters.filter(item => fictionKey(item) === story).map(item => ({ ...item, passages: chapterPassages(item.html) })));
   if (route === '/api/workspace/evidence') {
     const term = url.searchParams.get('term') ?? '';
@@ -133,7 +150,7 @@ export async function publicApi(path, options = {}) {
   if (route === '/api/workspace/export') return { fictions: state.fictions, records: state.records, revisions: state.revisions };
   if (route === '/api/drive/status') return { configured: false, connected: false };
   if (route === '/api/ao3/drafts') return { drafts: [] };
-  if (route === '/api/ao3/schedule') return { plans: [] };
+  if (route === '/api/ao3/schedule') return { plans: [...(state.plans ?? [])].sort((a, b) => a.plan_at.localeCompare(b.plan_at)) };
   if (route === '/api/workspace/generate') return fail('Cloud provider checks are available in the downloadable app.');
   if (route === '/api/workspace/pdf-text') return fail('Use a text reference in the browser or import the PDF through the downloadable app.');
   if (route.startsWith('/api/')) return fail('This operation is available in the downloadable app.');

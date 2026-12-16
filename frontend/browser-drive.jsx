@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { chapterFile } from '../shared/folder-import.mjs';
 import { publicApi } from './public-api.mjs';
 import { readBrowser, updateBrowser } from './browser-storage.mjs';
@@ -9,6 +9,9 @@ const folderMime = 'application/vnd.google-apps.folder';
 const docMime = 'application/vnd.google-apps.document';
 const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const tracksKey = 'google-drive-folders';
+const scope = 'https://www.googleapis.com/auth/drive.readonly';
+const driveRoot = { id: 'root', name: 'My Drive' };
+const fileLimit = 12 * 1024 * 1024;
 let access;
 let identity;
 let timer;
@@ -20,7 +23,8 @@ function googleIdentity() {
     if (window.google?.accounts?.oauth2) return resolve(window.google.accounts.oauth2);
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
-    script.onload = () => resolve(window.google.accounts.oauth2);
+    script.onload = () => window.google?.accounts?.oauth2 ? resolve(window.google.accounts.oauth2) :
+      reject(new Error('Google sign-in could not load.'));
     script.onerror = () => { identity = undefined; reject(new Error('Google sign-in could not load.')); };
     document.head.append(script);
   });
@@ -28,20 +32,50 @@ function googleIdentity() {
 }
 
 async function drive(path, query) {
-  if (!access || access.expires < Date.now()) throw new Error('Sign in to resume Google Drive sync.');
+  const session = access;
+  if (!session || session.expires <= Date.now()) throw new Error('Sign in to resume Google Drive sync.');
   const url = new URL(`https://www.googleapis.com/drive/v3/${path}`);
   url.search = new URLSearchParams(query ?? {}).toString();
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${access.token}` }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${session.token}` }, redirect: 'error',
+    signal: AbortSignal.any([session.controller.signal, AbortSignal.timeout(30_000)]) });
   if (!response.ok) throw new Error(response.status === 401 ? 'Sign in to resume Google Drive sync.' : `Google Drive returned HTTP ${response.status}.`);
   return response;
 }
 
-async function children(id) {
+async function downloadChapter(item) {
+  if (!/^[\w-]+$/.test(item.id) || !/^\d+$/.test(item.version ?? '')) throw new Error('Google Drive did not return a readable chapter version.');
+  if (Number(item.size) > fileLimit) throw new Error('Chapter exceeds 12 MB.');
+  const isDoc = item.mimeType === docMime;
+  const reply = isDoc ? await drive(`files/${item.id}/export`, { mimeType: 'application/zip' }) :
+    await drive(`files/${item.id}`, { alt: 'media', supportsAllDrives: 'true' });
+  if (Number(reply.headers.get('content-length')) > fileLimit) throw new Error('Chapter exceeds 12 MB.');
+  const reader = reply.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > fileLimit) throw new Error('Chapter exceeds 12 MB.');
+      chunks.push(value);
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  const latest = await (await drive(`files/${item.id}`, { fields: 'version,trashed', supportsAllDrives: 'true' })).json();
+  if (latest.trashed || latest.version !== item.version) throw new Error('The chapter changed during download.');
+  const name = item.name.replace(/[\\/]/g, '／');
+  const extension = isDoc ? '.zip' : /\.docx$/i.test(name) ? '' : '.docx';
+  return { name: name + extension, bytes: new Blob(chunks) };
+}
+
+async function children(id, mode = 'folder') {
   if (!/^[\w-]+$/.test(id)) throw new Error('Choose a Google Drive folder.');
   const items = [];
   let pageToken;
   do {
-    const result = await (await drive('files', { q: `'${id}' in parents and trashed = false and (mimeType = '${folderMime}' or mimeType = '${docMime}' or mimeType = '${wordMime}')`,
+    const parents = id === 'shared' ? 'sharedWithMe = true' : `'${id}' in parents`;
+    const types = mode === 'browse' ? '' : ` and (mimeType = '${folderMime}' or mimeType = '${docMime}' or mimeType = '${wordMime}')`;
+    const result = await (await drive('files', { q: `${parents} and trashed = false${types}`,
       fields: 'nextPageToken,files(id,name,mimeType,version,size)', pageSize: '100', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
       ...(pageToken ? { pageToken } : {}) })).json();
     items.push(...result.files ?? []);
@@ -52,14 +86,15 @@ async function children(id) {
 }
 
 async function sync(track) {
-  if (running.has(track.id)) return null;
-  running.add(track.id);
+  if (!access || track.account !== access.account || running.has(track.source)) return null;
+  const session = access;
+  running.add(track.source);
   try {
     const endpoint = `/api/folders/local/${encodeURIComponent(track.source)}`;
     const root = await (await drive(`files/${encodeURIComponent(track.id)}`, { fields: 'id,name,trashed', supportsAllDrives: 'true' })).json();
     if (root.trashed) throw new Error('This source folder was moved to trash.');
     const existing = new Map((await publicApi(endpoint)).entries.map(item => [item.path, item]));
-    const pending = [{ id: root.id, path: root.name.replaceAll('/', '／') }];
+    const pending = [{ id: root.id, path: root.name.replace(/[\\/]/g, '／') }];
     const seen = new Set();
     const paths = [];
     const errors = [];
@@ -70,82 +105,128 @@ async function sync(track) {
       if (seen.size >= 2500) throw new Error('Choose a smaller Google Drive folder.');
       seen.add(folder.id);
       for (const item of await children(folder.id)) {
-        const name = item.name.replaceAll('/', '／');
+        const name = item.name.replace(/[\\/]/g, '／');
         if (item.mimeType === folderMime) { pending.push({ id: item.id, path: `${folder.path}/${name}` }); continue; }
         if (!chapterFile.test(name)) continue;
         const extension = item.mimeType === docMime ? '.zip' : /\.docx$/i.test(name) ? '' : '.docx';
         const path = `${folder.path}/${name}${extension}`;
         paths.push(path);
-        if (existing.get(path)?.revision === item.version) continue;
+        const revision = `${item.id}:${item.version}`;
+        if (existing.get(path)?.revision === revision) continue;
         try {
-          if (Number(item.size) > 12 * 1024 * 1024) throw new Error('Chapter exceeds 12 MB.');
-          const reply = item.mimeType === docMime ? await drive(`files/${item.id}/export`, { mimeType: 'application/zip' }) :
-            await drive(`files/${item.id}`, { alt: 'media', supportsAllDrives: 'true' });
-          const download = await reply.blob();
-          const latest = await (await drive(`files/${item.id}`, { fields: 'version,trashed', supportsAllDrives: 'true' })).json();
-          if (latest.trashed || latest.version !== item.version) throw new Error('The chapter changed during download.');
-          await publicApi(`${endpoint}/file`, { method: 'POST', headers: { 'X-Relative-Path': encodeURIComponent(path), 'X-Source-Revision': item.version }, body: download });
+          const { bytes } = await downloadChapter(item);
+          await publicApi(`${endpoint}/file`, { method: 'POST', signal: session.controller.signal,
+            headers: { 'X-Relative-Path': encodeURIComponent(path), 'X-Source-Revision': revision }, body: bytes });
           changed = true;
         } catch (error) { errors.push(`${item.name}: ${error.message}`); }
       }
     }
-    const { count } = await publicApi(`${endpoint}/commit`, jsonRequest('POST', { paths }));
+    const { count } = await publicApi(`${endpoint}/commit`, { ...jsonRequest('POST', { paths }), signal: session.controller.signal });
     if (changed || paths.length !== existing.size) await latestListener?.();
     return { count, errors };
-  } finally { running.delete(track.id); }
+  } finally { running.delete(track.source); }
 }
 
 export function BrowserDrive({ onRefresh, link }) {
+  const [mode, setMode] = useState('folder');
+  const [oauth, setOauth] = useState(null);
   const [folder, setFolder] = useState(null);
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   latestListener = onRefresh;
+  useEffect(() => {
+    if (!clientId) return;
+    let active = true;
+    googleIdentity().then(value => { if (active) setOauth(value); })
+      .catch(error => { if (active) setError(error.message); });
+    if (access?.expires > Date.now()) run(() => browse(driveRoot, mode));
+    return () => { active = false; };
+  }, []);
   async function run(action) {
     setBusy(true); setError('');
     try { await action(); }
     catch (problem) { setError(problem.message); }
     finally { setBusy(false); }
   }
-  async function browse(next) {
-    setItems((await children(next.id)).filter(item => item.mimeType === folderMime));
+  async function browse(next, view = mode) {
+    setItems(await children(next.id, view));
     setFolder(next);
   }
-  function connect() {
+  function connect(nextMode) {
+    setMode(nextMode);
+    if (access?.expires > Date.now() && access.account) return run(() => browse(driveRoot, nextMode));
     run(async () => {
-      const oauth = await googleIdentity();
       const token = await new Promise((resolve, reject) => {
-        const client = oauth.initTokenClient({ client_id: clientId, scope: 'https://www.googleapis.com/auth/drive.readonly', include_granted_scopes: false,
-          callback: result => result.access_token ? resolve(result) : reject(new Error(result.error_description || 'Google sign-in did not finish.')),
+        const client = oauth.initTokenClient({ client_id: clientId, scope, include_granted_scopes: false,
+          callback: result => result.access_token && result.scope?.split(/\s+/).length === 1 && result.scope === scope ?
+            resolve(result) : reject(new Error('Google did not grant read-only Drive access.')),
           error_callback: () => reject(new Error('Open the Google sign-in pop-up to continue.')) });
-        client.requestAccessToken();
+        client.requestAccessToken({ prompt: 'select_account' });
       });
-      access = { token: token.access_token, expires: Date.now() + Number(token.expires_in) * 1000 };
-      await browse({ id: 'root', name: 'My Drive' });
+      access?.controller.abort();
+      const expires = Number(token.expires_in);
+      if (!Number.isFinite(expires) || expires <= 0) throw new Error('Google returned an invalid sign-in session.');
+      access = { token: token.access_token, expires: Date.now() + expires * 1000, controller: new AbortController() };
+      const { user } = await (await drive('about', { fields: 'user(permissionId)' })).json();
+      if (!/^[\w-]{1,128}$/.test(user?.permissionId ?? '')) throw new Error('Google Drive did not identify the signed-in account.');
+      access.account = user.permissionId;
+      await browse(driveRoot, nextMode);
       clearInterval(timer);
       timer = setInterval(async () => {
-        if (document.hidden || access.expires < Date.now()) return;
-        for (const track of await readBrowser(tracksKey) ?? []) await sync(track).catch(() => {});
+        const session = access;
+        if (document.hidden || !session?.account || session.expires <= Date.now()) return;
+        try {
+          for (const track of await readBrowser(tracksKey) ?? []) {
+            if (access !== session) break;
+            if (track.account === session.account) await sync(track).catch(() => {});
+          }
+        } catch { /* Browser storage may be unavailable. */ }
       }, 30_000);
     });
   }
+  function disconnect() {
+    access?.controller.abort();
+    access = undefined;
+    clearInterval(timer);
+    setFolder(null);
+    setItems([]);
+    setError('');
+    setNotice('Disconnected. Imported chapters remain in the local library.');
+  }
   async function trackFolder() {
-    const track = { id: folder.id, source: `drive:${folder.id}`, name: folder.name };
-    await updateBrowser(tracksKey, existing => [...(existing ?? []).filter(item => item.id !== track.id), track]);
+    if (!access?.account) throw new Error('Sign in to resume Google Drive sync.');
+    const track = { id: folder.id, account: access.account, source: `drive:${access.account}:${folder.id}` };
+    await updateBrowser(tracksKey, existing => [...(existing ?? []).filter(item => item.source !== track.source), track]);
     const result = await sync(track);
     if (result) { setNotice(`${result.count} chapters in the library.`); setError(result.errors.slice(0, 4).join(' ')); }
+  }
+  async function importFile(item) {
+    const { name, bytes } = await downloadChapter(item);
+    const result = await publicApi('/api/chapters', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(name) }, body: bytes });
+    await onRefresh();
+    setNotice(result.duplicate ? 'That chapter is already in your library.' : 'Chapter imported.');
   }
   return <section className="surface import-card"><h2>Google Drive</h2>
     {!clientId ? <><p>Direct browser sign-in requires the publisher’s Google OAuth configuration. You can import a folder from Google Drive for desktop.</p>
       <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a></> : <>
-      <button type="button" className="primary-button" disabled={busy} onClick={connect}>Sign in with Google</button>
-      {folder && <><h3>{folder.name}</h3><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse({ id: 'root', name: 'My Drive' }))}>My Drive</button>
-        {folder.id !== 'root' && <button type="button" className="primary-button" disabled={busy} onClick={() => run(trackFolder)}>Import and sync this folder</button>}</div>
-        <ul className="worktool-entry-list">{items.map(item => <li key={item.id}><button type="button" className="secondary" onClick={() => run(() => browse(item))}>{item.name}</button></li>)}</ul></>}
+      <p>Google asks for read-only Drive access for both options. Atlas reads chapters in folders you choose to sync or individual files you import.</p>
+      <div className="actions">
+        <button type="button" className="primary-button" disabled={busy || !oauth} onClick={() => connect('folder')}>Choose a folder</button>
+        <button type="button" className="secondary" disabled={busy || !oauth} onClick={() => connect('browse')}>Browse Drive</button>
+        {folder && <button type="button" className="secondary" disabled={busy} onClick={disconnect}>Disconnect</button>}
+      </div>
+      {folder && <><h3>{folder.name}</h3><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse(driveRoot))}>My Drive</button>
+        {mode === 'browse' && <button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse({ id: 'shared', name: 'Shared with me' }))}>Shared with me</button>}
+        {!['root', 'shared'].includes(folder.id) && <button type="button" className="primary-button" disabled={busy} onClick={() => run(trackFolder)}>Import and sync this folder</button>}</div>
+        <ul className="worktool-entry-list">{items.filter(item => mode === 'browse' || item.mimeType === folderMime).map(item => <li key={item.id}>
+          {[folderMime, docMime, wordMime].includes(item.mimeType) ? <button type="button" className="secondary" disabled={busy}
+            onClick={() => run(() => item.mimeType === folderMime ? browse(item) : importFile(item))}>{item.name}</button> : <span>{item.name}</span>}</li>)}</ul></>}
       {busy && <p role="status">Working with Google Drive…</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p className="message error" role="alert">{error}</p>}
     </>}
+    <p><a href="/privacy.html">Privacy policy</a></p>
   </section>;
 }

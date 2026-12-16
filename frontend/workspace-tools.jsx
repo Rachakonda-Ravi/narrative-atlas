@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PageHeading } from './dashboard.jsx';
 import { FictionShelf } from './fiction-library.jsx';
 import { EditorialReview } from './workspace-review.jsx';
-import { AutomaticCast, AutomaticTimeline, CanonShelf, ContinuityDesk, Suggestions } from './continuity-pages.jsx';
+import { AutomaticCast, AutomaticTimeline, CanonShelf, ContinuityDesk, LearnedLore, Suggestions } from './continuity-pages.jsx';
+import { publicBuild } from './navigation.mjs';
 import { KnowledgeVault } from './knowledge-vault.jsx';
 import { scopeName, WorkspaceRecords, workspacePath } from './workspace-records.jsx';
 import { fictionKey, fictionName } from '../shared/fiction.mjs';
@@ -52,7 +53,7 @@ function ExtensionsPage({ name }) {
     <section className="surface worktool-list"><h2>Local tools</h2><ul className="planned-list">
       <li>Editorial checks and browser spellcheck</li><li>Chapter and lore phrase search</li><li>Timeline prerequisite and incarnation checks</li>
     </ul></section>
-    <section className="surface worktool-list"><h2>Optional cloud providers</h2><p>GPT and Gemini can be selected in contextual review forms. Each request uses the model ID and API key entered in that form.</p></section>
+    {!publicBuild && <section className="surface worktool-list"><h2>Optional cloud providers</h2><p>GPT and Gemini can be selected in contextual review forms. Each request uses the model ID and API key entered in that form.</p></section>}
     <section className="surface worktool-list"><h2>Export workspace records</h2><p>Download a JSON copy of fiction names, workspace records, and their revision history.</p>
       <a className="secondary" href={`${workspacePath}/export`} download="narrative-atlas-workspace.json">Download records ↓</a></section>
   </div>;
@@ -103,6 +104,7 @@ function ScopedTools({ page, name, story, groups, chapters, route, api, link, on
       {page === 'ideas' && <Suggestions {...{ audit, story, link }} only />}
       {page === 'continuity' && <ContinuityDesk {...{ audit, chapters, story, api, link }} {...data} />}
       {page === 'knowledge' && <KnowledgeVault {...{ story, route, chapters, api, link }} {...data} onUpdate={update} />}
+      {page === 'knowledge' && story && !route.record && <LearnedLore {...{ audit, story, link }} />}
       {page === 'timeline' && <AutomaticTimeline {...{ audit, chapters, story, link }} />}
       {page === 'characters' && <AutomaticCast {...{ audit, story, link }} />}
       {page === 'canon' && <CanonShelf {...data} story={story} />}

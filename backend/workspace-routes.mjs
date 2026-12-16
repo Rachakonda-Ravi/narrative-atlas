@@ -84,7 +84,7 @@ export function createWorkspaceRoutes({ drive } = {}) {
   router.get('/audit', (request, response) => {
     const { story } = request.query;
     if (typeof story !== 'string' || !story) throw new WorkspaceError('Choose a fiction to check.');
-    const records = [...store().list(story), ...store().list('').filter(item => item.kind === 'canon' || item.kind === 'knowledge' && item.fields.contradiction)];
+    const records = [...store().list(story), ...store().list('').filter(item => ['canon', 'knowledge', 'learning'].includes(item.kind))];
     const latest = new Map();
     for (const chapter of listChapters().filter(item => fictionKey(item) === story)) {
       const key = chapter.driveSource?.fileId ?? JSON.stringify([chapter.sourceKind, chapter.number, chapter.title]);

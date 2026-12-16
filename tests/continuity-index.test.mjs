@@ -47,3 +47,22 @@ test('reference search ranks section matches and links to the matching line, exc
   assert.equal(result.section, 2);
   assert.equal(result.sectionTitle, 'Division 1: Rules');
 });
+
+test('learns manuscript characteristics and compares matching lore from a master guide', () => {
+  const guide = { id: 'guide', title: 'Story bible', kind: 'knowledge', story: '',
+    body: '# Characters\nCharacter: Iona\nPersonality: Reserved and observant.\n# World rules\nGate material: Brass' };
+  const chapter = { id: 'chapter', title: 'Departure', story: 'Story', number: '1', passages: [
+    { text: 'Iona was stoic and protective.', paragraph: 1 },
+    { text: 'Vale said, “Wait.”', paragraph: 2 },
+    { text: 'Vale was reckless by the harbor.', paragraph: 3 },
+    { text: 'Lore: Gate material = Iron', paragraph: 4 },
+  ] };
+  const report = auditFiction([guide], [chapter]);
+  assert.equal(report.profiles.find(item => item.name === 'Iona').source.id, guide.id);
+  assert.equal(report.candidates.find(item => item.name === 'Vale').observations[0].source.paragraph, 3);
+  assert.equal(report.candidates.find(item => item.name === 'Iona').observations[0].source.paragraph, 1);
+  const conflict = report.findings.find(item => item.kind === 'lore');
+  assert.equal(conflict.source.paragraph, 4);
+  assert.equal(conflict.compared.id, guide.id);
+  assert.equal(auditFiction([guide], []).candidates.length, 0);
+});

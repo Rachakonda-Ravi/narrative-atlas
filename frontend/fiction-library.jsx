@@ -1,4 +1,3 @@
-import { publicBuild } from './navigation.mjs';
 import React, { useState } from 'react';
 import { fictionName, groupByAct } from '../shared/fiction.mjs';
 import { PageHeading } from './dashboard.jsx';
@@ -39,7 +38,7 @@ export function ChapterRows({ items, story, link, showPublish = false }) {
         <span className="chapter-label">{chapter.title}<small>{chapter.sourceKind} · {new Intl.NumberFormat().format(chapter.wordCount)} words</small></span>
         <span aria-hidden="true">→</span>
       </a>
-      {showPublish && !publicBuild && chapter.story && /^\d+$/.test(chapter.number ?? '') && Number(chapter.number) >= 2 &&
+      {showPublish &&
         <a className="secondary book-upload-action" href={bookChapterLink(link, story, chapter, 'upload')} aria-label={`Publish workflow for ${chapter.title}`}>Publishing ↗</a>}
     </li>)}</ul>
   </section>)}</div>;
@@ -52,7 +51,7 @@ export function FictionPage({ story, chapters, link }) {
     <a className="text-link book-back" href={link({ page: 'library' })}>← All fiction</a>
     <PageHeading title={fictionName(story)} actions={<>
       <a className="secondary" href={link({ page: 'knowledge', story })}>Knowledge Vault</a>
-      {!publicBuild && <a className="primary-button" href={link({ page: 'upload', story })}>Publishing &amp; schedule ↗</a>}
+      <a className="primary-button" href={link({ page: 'upload', story })}>Publishing &amp; schedule ↗</a>
     </>}>{countLabel(chapters.length)} in this fiction.</PageHeading>
     <section className="surface library-card">
       <div className="section-heading"><h2>Contents</h2>

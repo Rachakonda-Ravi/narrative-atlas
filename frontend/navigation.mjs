@@ -2,7 +2,7 @@ export const publicBuild = import.meta.env?.MODE === 'public';
 
 export const sections = [
   { label: 'Workspace', items: [
-    ['home', 'Home', '⌂'], ['library', 'Library', '▤'], ['import', 'Import', '↓'], ['preview', 'Chapter preview', '◫'], ...(!publicBuild ? [['upload', 'Publishing', '↗']] : []),
+    ['home', 'Home', '⌂'], ['library', 'Library', '▤'], ['import', 'Import', '↓'], ['preview', 'Chapter preview', '◫'], ['upload', 'Publishing', '↗'],
   ] },
   { label: 'Review', items: [
     ['editorial', 'Checks', '✓'], ['ideas', 'Suggestions', '◈'],

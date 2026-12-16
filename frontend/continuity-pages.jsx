@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { workspacePath } from './workspace-records.jsx';
 import { AiAssistant } from './workspace-ai.jsx';
+import { publicBuild } from './navigation.mjs';
 
 export function auditLink(link, story, source) {
   if (source.type === 'chapter') return link({ page: 'preview', chapter: source.id, story, paragraph: source.paragraph });
@@ -34,6 +35,20 @@ export function Suggestions({ audit, story, link, only = false }) {
       {item.quote && <small>{item.quote}</small>}
       {item.source && <AuditSource source={item.source} {...{ story, link }} />}
     </li>)}</ul>
+  </section>;
+}
+
+export function LearnedLore({ audit, story, link }) {
+  const [query, setQuery] = useState('');
+  const items = audit?.learnedLore ?? [];
+  const filtered = items.filter(item => [item.label, item.value, item.source.title].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  return <section className="surface worktool-list">
+    <h2>Learned lore</h2>
+    <p>Source-backed observations from chapters and imported guides.</p>
+    {items.length > 0 && <label className="worktool-search">Find learned lore<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>}
+    {filtered.length ? <ul className="reference-results">{filtered.map((item, index) => <li key={index}>
+      <strong>{item.label}</strong><p>{item.value}</p><AuditSource source={item.source} {...{ story, link }} />
+    </li>)}</ul> : <p className="drive-help">{query ? 'No matching observations.' : 'Explicit lore statements and rules will appear as Atlas reads your sources.'}</p>}
   </section>;
 }
 
@@ -127,7 +142,7 @@ export function ContinuityDesk({ audit, story, api, link, chapters, records, uni
         (audit.checked.chapters || audit.checked.references) ? 'No findings in this view from the current local checks.' : 'Import chapters or a continuity reference to begin checking this fiction.'}</p>}
     </section>
     <Suggestions {...{ audit, story, link }} />
-    <ContextualReview {...{ audit, story, api, chapters, records, universal }} />
+    {!publicBuild && <ContextualReview {...{ audit, story, api, chapters, records, universal }} />}
     <EvidenceSearch {...{ story, api, link }} />
   </>;
 }
@@ -155,16 +170,31 @@ export function AutomaticTimeline({ audit, chapters, story, link }) {
 export function AutomaticCast({ audit, story, link }) {
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
-  const profiles = (audit?.profiles ?? []).filter(item => [item.name, item.quote, ...item.aliases].join(' ').toLowerCase().includes(term));
-  const candidates = (audit?.candidates ?? []).filter(item => item.name.toLowerCase().includes(term));
+  const cast = new Map();
+  for (const profile of audit?.profiles ?? []) {
+    const key = profile.name.toLowerCase();
+    const item = cast.get(key) ?? { name: profile.name, profiles: [], observations: [], count: 0 };
+    item.profiles.push(profile);
+    cast.set(key, item);
+  }
+  for (const candidate of audit?.candidates ?? []) {
+    const key = candidate.name.toLowerCase();
+    const item = cast.get(key) ?? { name: candidate.name, profiles: [] };
+    cast.set(key, { ...item, ...candidate });
+  }
+  const profiles = [...cast.values()].filter(item => [item.name, ...item.profiles.flatMap(profile => [profile.quote, ...profile.aliases]),
+    ...(item.observations ?? []).map(observation => observation.quote)].join(' ').toLowerCase().includes(term)).sort((a, b) => a.name.localeCompare(b.name));
   return <section className="surface worktool-list"><div className="section-heading"><h2>Character evidence</h2>
     <a className="text-link" href={link({ page: 'continuity', story })}>Check character consistency →</a></div>
     <label className="worktool-search">Find a character or trait<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
-    <div className="cast-cards">{profiles.map((item, index) => <details key={`${item.source.id}:${index}`} className="surface cast-card"><summary>{item.name}</summary>
-      <p>{item.quote}</p><AuditSource source={item.source} {...{ story, link }} /></details>)}</div>
-    {!profiles.length && <p className="drive-help">{term ? 'No character profiles match this search.' : 'Explicit profiles from the fiction’s lore appear here.'}</p>}
-    {candidates.length > 0 && <details className="worktool-guide"><summary>Recurring speakers in the manuscript ({candidates.length})</summary><ul className="reference-results">
-      {candidates.map(item => <li key={item.name}><strong>{item.name}</strong> · {item.count} dialogue tags<br /><AuditSource source={item.source} {...{ story, link }} /></li>)}</ul></details>}
+    <div className="cast-cards">{profiles.map(item => <details key={item.name} className="surface cast-card"><summary>{item.name}</summary>
+      {item.profiles.map((profile, index) => <div key={index}><p>{profile.quote}</p><AuditSource source={profile.source} {...{ story, link }} /></div>)}
+      {item.count > 0 && <p>{item.count} dialogue {item.count === 1 ? 'mention' : 'mentions'}</p>}
+      {item.observations?.length > 0 && <><h3>Observed characteristics</h3><ul className="reference-results">{item.observations.map((observation, index) => <li key={index}>
+        <p>{observation.quote}</p><AuditSource source={observation.source} {...{ story, link }} /></li>)}</ul></>}
+      {!item.observations?.length && item.source && <AuditSource source={item.source} {...{ story, link }} />}
+    </details>)}</div>
+    {!profiles.length && <p className="drive-help">{term ? 'No character profiles match this search.' : 'Imported chapters and reference files fill this registry as evidence becomes available.'}</p>}
   </section>;
 }
 

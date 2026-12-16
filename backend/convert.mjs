@@ -33,6 +33,14 @@ async function inspectArchive(buffer, extractHtml) {
     }
     if (!extractHtml) {
       if (!documentFound) throw new ImportError('This file does not contain a Word document.');
+      let expanded = 0;
+      for await (const entry of openArchiveEntries(buffer)) {
+        if (entry.fileName.endsWith('/')) continue;
+        for await (const chunk of entry.stream) {
+          expanded += chunk.length;
+          if (expanded > archiveLimit) throw new ImportError('This archive is too large when unpacked.');
+        }
+      }
       return;
     }
     if (pages.length !== 1) throw new ImportError('Choose an HTML ZIP containing exactly one document.');
@@ -45,6 +53,18 @@ async function inspectArchive(buffer, extractHtml) {
   }
 }
 
+async function* openArchiveEntries(buffer) {
+  const archive = await openArchive(buffer);
+  try {
+    for await (const entry of archive.eachEntry()) {
+      if (entry.fileName.endsWith('/')) continue;
+      const stream = await new Promise((resolve, reject) => {
+        archive.openReadStream(entry, (error, result) => error ? reject(error) : resolve(result));
+      });
+      yield { fileName: entry.fileName, stream };
+    }
+  } finally { archive.close(); }
+}
 
 
 export async function convert(fileName, bytes) {
@@ -62,6 +82,7 @@ export async function convert(fileName, bytes) {
       const result = await mammoth.convertToHtml({ buffer: prepared.bytes }, {
         styleMap: wordStyles,
         includeEmbeddedStyleMap: false,
+        externalFileAccess: false,
         transformDocument: mammoth.transforms.paragraph(paragraph => {
           if (!alignmentStyles.includes(paragraph.alignment) || paragraph.numbering || /^heading|^title$/i.test(paragraph.styleName ?? '')) return paragraph;
           return { ...paragraph, styleName: `NA ${paragraph.alignment}` };

@@ -21,7 +21,8 @@ export function datedRange(label) {
 }
 
 function fromRecord(record, line) {
-  return { id: record.id, type: 'reference', title: record.title, story: record.story, line };
+  return { id: record.id, type: 'reference', title: record.title, story: record.story, line,
+    recordKind: record.kind === 'learning' ? 'knowledge' : record.kind };
 }
 
 function fromChapter(chapter, passage) {
@@ -56,19 +57,29 @@ function chapterEvent(chapter) {
 
 function referenceProfiles(record) {
   const lines = record.body.split(/\r?\n/).map(line => line.trim());
-  const first = lines.findIndex(line => /^(?:\d+\.\s*)?.*\b(?:Personality Bible|Personality Profiles Across Versions)\b/i.test(line) && line.length < 140);
-  if (first < 0) return [];
-  const start = first + 1;
-  const last = lines.findIndex((line, index) => index >= start && /^\d+\.\s/.test(line));
-  return lines.slice(start, last < 0 ? undefined : last).flatMap((line, offset) => {
-    const profile = line.match(/^([\p{Lu}][^:]{1,120}):\s+(?:Personality:\s*)?(.{32,})$/u);
-    if (!profile || /\b(?:rule|guardrail|cohort|allies|secret|mechanics)\b/i.test(profile[1])) return [];
-    if (!/\bpersonality\b/i.test(line) && !/\b(?:disposition|temperament|affectionate|warm|proud|devoted|playful|caring|protective|stoic|loyal)\b/i.test(profile[2])) return [];
-    const subject = profile[1].replace(/\s*\(Born\b[^)]*\)/i, '').trim();
-    const firstName = subject.match(/^[\p{Lu}][\p{L}’'-]{2,}/u)?.[0];
-    const alias = subject.match(/\(([\p{Lu}][\p{L}’'-]{2,})(?:\s*\)|\s*\/)/u)?.[1];
-    return firstName ? [{ name: subject, aliases: [...new Set([firstName, alias].filter(Boolean))], quote: profile[2].slice(0, 800), source: fromRecord(record, start + offset) }] : [];
-  });
+  const profiles = [];
+  let inCast = false;
+  let heading;
+  for (const [index, line] of lines.entries()) {
+    if (/^(?:#+\s*|\d+\.\s*)?(?:Characters?|Cast(?: list)?|Character (?:registry|profiles?|bible)|(?:Character )?Personality (?:bible|profiles(?: across versions)?))\s*:?$/i.test(line)) {
+      inCast = true;
+      heading = undefined;
+      continue;
+    }
+    if (/^#{1,2}\s|^\d+\.\s/.test(line)) inCast = false;
+    const explicit = line.match(/^(?:[-*]\s+)?Character:\s*([\p{Lu}][\p{L}’' ()/-]{1,80})(?::\s*(.*))?$/u);
+    const label = explicit ?? line.match(/^(?:[-*]\s+)?([\p{Lu}][\p{L}’' ()/-]{1,80}):\s*(.*)$/u);
+    if (label && (explicit || inCast) && !/\b(?:rule|guardrail|cohort|allies|secret|mechanics|notes|personality|traits|appearance|background)\b/i.test(label[1])) {
+      const name = label[1].replace(/\s*\(Born\b[^)]*\)/i, '').trim();
+      const first = name.match(/^[\p{Lu}][\p{L}’'-]+/u)?.[0];
+      const alias = name.match(/\(([\p{Lu}][\p{L}’'-]+)(?:\s*\)|\s*\/)/u)?.[1];
+      heading = { name, aliases: [...new Set([name, first, alias].filter(Boolean))], quote: (label[2] ?? '').slice(0, 800), source: fromRecord(record, index) };
+      profiles.push(heading);
+    } else if (heading && /^(?:[-*]\s+)?(?:personality|appearance|background|traits|motivation|role|relationships?)\s*:/i.test(line)) {
+      heading.quote = [heading.quote, line].filter(Boolean).join('\n').slice(0, 800);
+    }
+  }
+  return profiles.filter(profile => profile.quote).slice(0, 100);
 }
 
 const traitPairs = [
@@ -77,6 +88,38 @@ const traitPairs = [
   { trait: 'reticence', usual: /\b(?:reticent|reserved|stoic|soft-spoken)\b/i, contrary: /\b(?:boisterous|gregarious|loud[- ]mouthed)\b/i },
 ];
 const escapePattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const personName = String.raw`[\p{Lu}][\p{Ll}’'-]{1,30}(?: [\p{Lu}][\p{Ll}’'-]{1,30}){0,2}`;
+const dialogueTag = new RegExp(`(?<![\\p{L}])(${personName}) (?:said|asked|replied|muttered|answered|whispered|shouted)\\b`, 'gu');
+const descriptions = new RegExp(`(?<![\\p{L}])(${personName}) (?:is|was|seemed|appeared|looked|had) ([^.!?\\n“”"]{2,120})`, 'gu');
+const descriptiveWords = /\b(?:loyal|devoted|faithful|disloyal|treacherous|unfaithful|warm|caring|compassionate|kind-hearted|cold-hearted|uncaring|callous|unfeeling|reticent|reserved|stoic|soft-spoken|boisterous|gregarious|reckless|cautious|patient|impatient|brave|timid|protective|curious|stubborn|tall|short|(?:blue|green|brown|gray|grey|hazel) eyes|(?:black|brown|red|blond|white|gray|grey) hair|scar)\b/i;
+const genericSubject = /^(?:Then|Now|But|And|The|She|He|They|You|We|It|Someone|Nobody|Everyone|Chapter)\b/i;
+
+function manuscriptCast(chapters, profiles) {
+  const known = new Map(profiles.flatMap(profile => profile.aliases.map(alias => [alias.toLowerCase(), profile.name])));
+  const entries = new Map();
+  function evidence(name, chapter, passage) {
+    if (genericSubject.test(name)) return null;
+    const display = known.get(name.toLowerCase()) ?? name;
+    const key = display.toLowerCase();
+    if (!entries.has(key)) entries.set(key, { name: display, count: 0, source: fromChapter(chapter, passage), observations: [] });
+    return entries.get(key);
+  }
+  for (const chapter of chapters) for (const passage of chapter.passages) {
+    for (const [quote, name] of passage.text.matchAll(dialogueTag)) {
+      const entry = evidence(name, chapter, passage);
+      if (entry) { entry.count++; entry.quote ??= quote; }
+    }
+    for (const [quote, name, description] of passage.text.matchAll(descriptions)) {
+      if (!descriptiveWords.test(description) || /\b(?:not|never|neither|anything but)\b/i.test(description)) continue;
+      const entry = evidence(name, chapter, passage);
+      if (entry && entry.observations.length < 8 && !entry.observations.some(item => item.quote === quote)) {
+        entry.observations.push({ quote, source: fromChapter(chapter, passage) });
+      }
+    }
+  }
+  return [...entries.values()].filter(item => item.count >= 2 || item.observations.length)
+    .sort((a, b) => b.observations.length - a.observations.length || b.count - a.count || a.name.localeCompare(b.name)).slice(0, 60);
+}
 
 function characterFindings(profiles, chapters) {
   const observations = [];
@@ -90,28 +133,14 @@ function characterFindings(profiles, chapters) {
         const match = [...passage.text.matchAll(statement)].find(item => !/\b(?:not|never|neither|anything but)\b/i.test(item[1]) && rules.some(rule => rule.contrary.test(item[1])));
         if (!match) continue;
         const rule = rules.find(item => item.contrary.test(match[1]));
-        observations.push({ kind: 'character', title: `Check ${profile.name}’s ${rule.trait}`, detail: 'An explicit description differs from the saved character profile.',
+        observations.push({ kind: 'character', title: `Check ${profile.name}’s ${rule.trait}`, detail: profile.inferred ?
+          'Two manuscript descriptions differ. Check whether the context explains the change.' : 'An explicit description differs from the saved character profile.',
           quote: match[0], source: target.source(passage), compared: profile.source, comparedQuote: profile.quote });
         if (observations.length === 30) return observations;
       }
     }
   }
   return observations;
-}
-
-function speakerCandidates(chapters, profiles) {
-  const known = new Set(profiles.flatMap(item => item.aliases).map(value => value.toLowerCase()));
-  const candidates = new Map();
-  for (const chapter of chapters) for (const passage of chapter.passages) {
-    for (const match of passage.text.matchAll(/\b([A-Z][a-z]{2,}(?: [A-Z][a-z]+){0,2}) (?:said|asked|replied|muttered|answered|whispered|shouted)\b/g)) {
-      const name = match[1];
-      if (/^(?:Then|She|They|You|The |Someone|Nobody)\b/.test(name) || known.has(name.toLowerCase())) continue;
-      const item = candidates.get(name) ?? { name, count: 0, source: fromChapter(chapter, passage), quote: match[0] };
-      item.count++;
-      candidates.set(name, item);
-    }
-  }
-  return [...candidates.values()].filter(item => item.count >= 2).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 45);
 }
 
 function dateFindings(events) {
@@ -160,9 +189,50 @@ function sourceFindings(records, chapters) {
   return findings;
 }
 
+function learnLore(records, chapters) {
+  const items = [];
+  function add(label, value, source) {
+    if (items.length >= 200 || !label.trim() || !value.trim()) return;
+    items.push({ label: label.trim(), value: value.trim(), source });
+  }
+  for (const record of records) {
+    let inLore = false;
+    for (const [index, raw] of record.body.split(/\r?\n/).entries()) {
+      const line = raw.trim();
+      if (/^(?:#+\s*|\d+\.\s*)?(?:Lore|World rules|Worldbuilding rules|Setting rules|Magic rules|Canon facts|Style rules)\s*:?$/i.test(line)) {
+        inLore = true;
+        continue;
+      }
+      if (/^(?:#+\s|\d+\.\s)/.test(line)) inLore = false;
+      const explicit = line.match(/^(?:[-*]\s+)?(?:Lore|Rule|Canon)\s*:\s*([^:=]{2,100})\s*[:=]\s*(.{2,450})$/i);
+      const item = explicit ?? (inLore && line.match(/^(?:[-*]\s+)?([^:=]{2,100})\s*[:=]\s*(.{2,450})$/));
+      if (item) add(item[1], item[2], fromRecord(record, index));
+    }
+  }
+  for (const chapter of chapters) for (const passage of chapter.passages) {
+    const explicit = passage.text.match(/^(?:Lore|Rule|Canon)\s*:\s*([^:=\n]{2,100})\s*[:=]\s*([^\n]{2,450})$/i);
+    const ability = passage.text.match(/^(?:The )?([\p{Lu}][\p{Ll}]+(?: [\p{Lu}][\p{Ll}]+){0,3}) (can(?:not)?|can't) ([^.?!“”"]{3,90})\.?$/u);
+    if (explicit) add(explicit[1], explicit[2], fromChapter(chapter, passage));
+    else if (ability && !genericSubject.test(ability[1])) {
+      add(`${ability[1]} · ${ability[3]}`, ability[2] === 'can' ? 'Can' : 'Cannot', fromChapter(chapter, passage));
+    }
+  }
+  const findings = [];
+  for (const entries of Map.groupBy(items, item => item.label.toLowerCase()).values()) {
+    const [first, ...rest] = entries;
+    for (const item of rest) {
+      if (first.value.replace(/[.!?]+$/, '').toLowerCase() === item.value.replace(/[.!?]+$/, '').toLowerCase()) continue;
+      findings.push({ kind: 'lore', title: `Compare sources for ${item.label}`,
+        detail: 'Different wording was found for the same lore entry. Check whether it reflects a change of context.',
+        quote: item.value, source: item.source, compared: first.source, comparedQuote: first.value });
+    }
+  }
+  return { items, findings: findings.slice(0, 40) };
+}
+
 export function auditFiction(records, chapters) {
   const active = records.filter(record => !record.archived);
-  const lore = active.filter(record => record.kind === 'knowledge');
+  const lore = active.filter(record => ['knowledge', 'learning'].includes(record.kind));
   const explicit = active.filter(record => record.kind === 'timeline');
   const events = [...lore.flatMap(referenceEvents), ...chapters.map(chapterEvent).filter(Boolean)]
     .sort((left, right) => Number(left.number) - Number(right.number));
@@ -172,9 +242,15 @@ export function auditFiction(records, chapters) {
   })];
   const manual = timelineFindings(explicit).map(item => ({ kind: 'timeline', title: item.event.title, detail: item.issue,
     source: { ...fromRecord(item.event), recordKind: 'timeline' }, compared: item.required && { ...fromRecord(item.required), recordKind: 'timeline' } }));
-  const findings = [...manual, ...dateFindings(events), ...characterFindings(profiles, chapters), ...sourceFindings(active, chapters)];
+  const candidates = manuscriptCast(chapters, profiles);
+  const inferred = candidates.filter(item => !profiles.some(profile => profile.name === item.name)).flatMap(item => {
+    const evidence = item.observations.find(mention => traitPairs.some(rule => rule.usual.test(mention.quote)));
+    return evidence ? [{ name: item.name, aliases: [item.name], ...evidence, inferred: true }] : [];
+  });
+  const learned = learnLore([...lore, ...active.filter(item => item.kind === 'canon')], chapters);
+  const findings = [...manual, ...dateFindings(events), ...characterFindings([...profiles, ...inferred], chapters), ...learned.findings, ...sourceFindings(active, chapters)];
   const grammar = chapters.flatMap(chapter => proofFindings(chapter.passages).map(item => ({ ...item, source: { type: 'chapter', id: chapter.id, title: chapter.title, paragraph: item.paragraph } })));
-  return { events, profiles, candidates: speakerCandidates(chapters, profiles), findings, grammar: grammar.length,
+  return { events, profiles, candidates, learnedLore: learned.items, findings, grammar: grammar.length,
     suggestions: reviewSuggestions([...findings, ...grammar]),
     checked: { chapters: chapters.length, profiles: profiles.length, references: lore.length } };
 }
