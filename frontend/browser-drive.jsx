@@ -5,6 +5,7 @@ import { readBrowser, updateBrowser } from './browser-storage.mjs';
 import { jsonRequest } from './workspace-records.jsx';
 
 const clientId = import.meta.env.VITE_NARRATIVE_ATLAS_GOOGLE_CLIENT_ID;
+const testing = import.meta.env.VITE_NARRATIVE_ATLAS_GOOGLE_TESTING === 'true';
 const folderMime = 'application/vnd.google-apps.folder';
 const docMime = 'application/vnd.google-apps.document';
 const wordMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -212,6 +213,7 @@ export function BrowserDrive({ onRefresh, link }) {
   return <section className="surface import-card"><h2>Google Drive</h2>
     {!clientId ? <><p>Direct browser sign-in requires the publisher’s Google OAuth configuration. You can import a folder from Google Drive for desktop.</p>
       <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a></> : <>
+      {testing && <p>Drive sign-in is available to invited Google test accounts. <a href={link({ page: 'import' })}>Local folder import</a> is available to everyone.</p>}
       <p>Google asks for read-only Drive access for both options. Atlas reads chapters in folders you choose to sync or individual files you import.</p>
       <div className="actions">
         <button type="button" className="primary-button" disabled={busy || !oauth} onClick={() => connect('folder')}>Choose a folder</button>

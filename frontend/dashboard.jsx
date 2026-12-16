@@ -64,7 +64,7 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
         <span className="story-mark" aria-hidden="true">{fictionName(story)[0]}</span><span><strong>{fictionName(story)}</strong><small>{items.length} local {items.length === 1 ? 'chapter' : 'chapters'}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
       </a>)}</div>
     </section>
-    <footer><a className="text-link" href="/privacy.html">Privacy policy</a></footer>
+    <footer className="actions"><a className="text-link" href="/privacy.html">Privacy policy</a><a className="text-link" href="/terms.html">Terms of use</a></footer>
   </div>;
 }
 
