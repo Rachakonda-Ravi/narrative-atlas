@@ -38,6 +38,7 @@ async function drive(path, query) {
   const url = new URL(`https://www.googleapis.com/drive/v3/${path}`);
   url.search = new URLSearchParams(query ?? {}).toString();
   const response = await fetch(url, { headers: { Authorization: `Bearer ${session.token}` }, redirect: 'error',
+    cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
     signal: AbortSignal.any([session.controller.signal, AbortSignal.timeout(30_000)]) });
   if (!response.ok) throw new Error(response.status === 401 ? 'Sign in to resume Google Drive sync.' : `Google Drive returned HTTP ${response.status}.`);
   return response;

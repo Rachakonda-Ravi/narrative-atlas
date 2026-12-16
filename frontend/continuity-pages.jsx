@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { workspacePath } from './workspace-records.jsx';
 import { AiAssistant } from './workspace-ai.jsx';
 import { publicBuild } from './navigation.mjs';
+import { groupByAct } from '../shared/fiction.mjs';
+
+const checkLabels = { grammar: 'Grammar', timeline: 'Timeline', character: 'Character', lore: 'Lore', canon: 'Canon' };
 
 export function auditLink(link, story, source) {
   if (source.type === 'chapter') return link({ page: 'preview', chapter: source.id, story, paragraph: source.paragraph });
@@ -15,7 +18,7 @@ function AuditSource({ source, story, link }) {
 
 function Finding({ item, story, link }) {
   return <article className="surface audit-finding">
-    <span className="audit-category">{{ timeline: 'Timeline', character: 'Character consistency', canon: 'Canon', lore: 'Lore' }[item.kind]}</span>
+    <span className="audit-category">{checkLabels[item.kind]}</span>
     <h3>{item.title}</h3><p>{item.detail}</p>
     <div className="audit-evidence">
       <div>{item.quote && <blockquote>{item.quote}</blockquote>}<AuditSource source={item.source} {...{ story, link }} /></div>
@@ -117,13 +120,40 @@ function ContextualReview({ audit, story, api, chapters, records, universal }) {
   </details>;
 }
 
-export function ContinuityDesk({ audit, story, api, link, chapters, records, universal }) {
+function ChapterChecks({ checks, story, link, selected, onSelect }) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const matches = checks.filter(check => `chapter ${check.number ?? ''} ${check.title}`.toLowerCase().includes(term));
+  if (!checks.length) return null;
+  return <details className="surface worktool-editor audit-search">
+    <summary>Check results by chapter ({checks.length})</summary>
+    <label className="worktool-search">Find a checked chapter<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    {!matches.length && <p>No chapters match this search.</p>}
+    <ul className="worktool-entry-list">{matches.map(check => {
+      const flagged = Object.entries(check.findings).filter(([, count]) => count);
+      return <li key={check.id}>
+        <a href={link({ page: 'preview', story, chapter: check.id })}>{check.number && `Chapter ${check.number} · `}{check.title}</a>
+        <small>{!check.passages ? 'No readable text' : flagged.length ? flagged.map(([kind, count]) => `${checkLabels[kind]} ${count}`).join(' · ') : 'No findings from the current checks'}</small>
+        {flagged.length > 0 && <button type="button" className="secondary" aria-pressed={selected === check.id} onClick={() => onSelect(selected === check.id ? '' : check.id)}>Filter findings</button>}
+      </li>;
+    })}</ul>
+  </details>;
+}
+
+export function ContinuityDesk({ audit, auditError, story, api, link, chapters, records, universal }) {
   const [category, setCategory] = useState('all');
-  const findings = audit?.findings ?? [];
-  const timeline = findings.filter(item => item.kind === 'timeline').length;
-  const characters = findings.filter(item => item.kind === 'character').length;
-  const sources = findings.filter(item => ['canon', 'lore'].includes(item.kind)).length;
-  const displayed = findings.filter(item => category === 'all' || item.kind === category || category === 'source' && ['canon', 'lore'].includes(item.kind));
+  const [chapterId, setChapterId] = useState('');
+  const [limit, setLimit] = useState(30);
+  const checks = groupByAct(audit?.chapterChecks ?? []).flatMap(group => group.items);
+  const selected = checks.find(check => check.id === chapterId);
+  const findings = audit ? [...audit.findings, ...audit.grammarFindings] : [];
+  const chapterFindings = selected ? findings.filter(item => [item.source, item.compared].some(source => source?.type === 'chapter' && source.id === selected.id)) : findings;
+  const displayed = chapterFindings.filter(item => category === 'all' || item.kind === category);
+  function selectChapter(id) {
+    setChapterId(id);
+    setCategory('all');
+    setLimit(30);
+  }
   return <>
     <section className="surface audit-status" aria-label="Automatic checks">
       <div><strong>{audit ? findings.length : '—'}</strong><span>Findings to review</span></div>
@@ -131,14 +161,19 @@ export function ContinuityDesk({ audit, story, api, link, chapters, records, uni
       <div><strong>{audit?.profiles.length ?? '—'}</strong><span>Character profiles checked</span></div>
       <div><strong>{audit?.checked.chapters ?? '—'}</strong><span>Chapter copies checked</span></div>
     </section>
-    <section className="audit-review" aria-label="Continuity findings">
+    <p className="drive-help">Atlas checks saved chapters and linked references on this device. Its rules flag common grammar issues, explicit dates and character traits, and conflicts with available lore and canon.</p>
+    <ChapterChecks {...{ checks, story, link }} selected={selected?.id} onSelect={selectChapter} />
+    <section className="audit-review" aria-label="Chapter and reference findings">
       <div className="section-heading"><h2>Review findings</h2><div className="actions">
         <a className="secondary" href={link({ page: 'timeline', story })}>Open Timeline</a><a className="secondary" href={link({ page: 'characters', story })}>Open Character Registry</a>
       </div></div>
-      <div className="audit-filters" aria-label="Filter findings">{[['all', `All (${findings.length})`], ['timeline', `Timeline (${timeline})`], ['character', `Character (${characters})`], ['source', `Canon & lore (${sources})`]].map(([key, label]) =>
-        <button type="button" key={key} className="secondary" aria-pressed={category === key} onClick={() => setCategory(key)}>{label}</button>)}</div>
-      {displayed.map((item, index) => <Finding key={`${item.source.id}:${index}`} {...{ item, story, link }} />)}
-      {displayed.length === 0 && <p className="surface empty-section">{!audit ? 'Checking this fiction…' :
+      {selected && <p className="actions"><strong>{selected.title}</strong><button type="button" className="secondary" onClick={() => selectChapter('')}>Clear chapter filter</button></p>}
+      <div className="audit-filters" aria-label="Filter findings">{[['all', 'All'], ...Object.entries(checkLabels)].map(([key, label]) =>
+        <button type="button" key={key} className="secondary" aria-pressed={category === key} onClick={() => { setCategory(key); setLimit(30); }}>
+          {label} ({key === 'all' ? chapterFindings.length : chapterFindings.filter(item => item.kind === key).length})</button>)}</div>
+      {displayed.slice(0, limit).map((item, index) => <Finding key={`${item.source.id}:${index}`} {...{ item, story, link }} />)}
+      {displayed.length > limit && <button type="button" className="secondary" onClick={() => setLimit(value => value + 30)}>Show more findings</button>}
+      {displayed.length === 0 && !auditError && <p className="surface empty-section">{!audit ? 'Checking this fiction…' :
         (audit.checked.chapters || audit.checked.references) ? 'No findings in this view from the current local checks.' : 'Import chapters or a continuity reference to begin checking this fiction.'}</p>}
     </section>
     <Suggestions {...{ audit, story, link }} />

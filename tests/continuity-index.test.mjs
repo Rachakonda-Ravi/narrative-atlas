@@ -66,3 +66,22 @@ test('learns manuscript characteristics and compares matching lore from a master
   assert.equal(conflict.compared.id, guide.id);
   assert.equal(auditFiction([guide], []).candidates.length, 0);
 });
+
+test('checks later chapters after a busy chapter and links findings to both sides of a conflict', () => {
+  const noisy = Array.from({ length: 55 }, (_, index) => ({ text: 'The copper gate opens at noon.', paragraph: index + 3 }));
+  const chapters = [
+    { id: 'first', title: 'Departure', number: '1', passages: [
+      { text: 'Date: May 6, 2028', paragraph: 1 }, { text: 'They they waved.', paragraph: 2 }, ...noisy,
+    ] },
+    { id: 'later', title: 'Return', number: '2', passages: [
+      { text: 'Date: May 4, 2028', paragraph: 1 }, { text: 'The copper gate opens at noon.', paragraph: 2 },
+    ] },
+    { id: 'quiet', title: 'Harbor', number: '3', passages: [{ text: 'Iona looked across the harbor.', paragraph: 1 }] },
+  ];
+  const record = { id: 'rule', title: 'Gate schedule', kind: 'canon', body: 'The gate is closed at noon.', fields: { contradiction: 'opens at noon' } };
+  const report = auditFiction([record], chapters);
+  assert.deepEqual(report.chapterChecks.map(item => [item.id, item.findings.grammar, item.findings.timeline, item.findings.canon]),
+    [['first', 1, 1, 50], ['later', 0, 1, 1], ['quiet', 0, 0, 0]]);
+  assert.equal(report.grammarFindings[0].source.paragraph, 2);
+  assert.equal(report.findings.filter(item => item.kind === 'timeline').length, 1);
+});

@@ -12,7 +12,7 @@ import { recordTypes } from '../shared/workspace.mjs';
 const descriptions = {
   ideas: 'Review suggestions generated from chapter checks.',
   editorial: 'Review wording against the saved chapter, compare local revisions, and keep author decisions.',
-  continuity: 'Review timeline and character findings from the latest local material.',
+  continuity: 'Review automatic grammar, timeline, character, lore, and canon checks.',
   knowledge: 'Record lore, evidence, and what different characters or readers know.',
   characters: 'Track character profiles, incarnations, and what they learn.',
   timeline: 'Arrange events and record what must happen first.',
@@ -72,7 +72,7 @@ function ScopePicker({ scope, page, groups, link }) {
   </>;
 }
 
-function ScopedTools({ page, name, story, groups, chapters, route, api, link, onChapterSaved, audit, onRecordsChanged }) {
+function ScopedTools({ page, name, story, groups, chapters, route, api, link, onChapterSaved, audit, auditError, onRecordsChanged }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const scope = story ?? '';
@@ -102,7 +102,7 @@ function ScopedTools({ page, name, story, groups, chapters, route, api, link, on
       {page === 'editorial' && <EditorialReview {...{ api, link, story, chapters }} {...data} initialChapter={route.chapter} />}
       {page === 'editorial' && <Suggestions {...{ audit, story, link }} />}
       {page === 'ideas' && <Suggestions {...{ audit, story, link }} only />}
-      {page === 'continuity' && <ContinuityDesk {...{ audit, chapters, story, api, link }} {...data} />}
+      {page === 'continuity' && <ContinuityDesk {...{ audit, auditError, chapters, story, api, link }} {...data} />}
       {page === 'knowledge' && <KnowledgeVault {...{ story, route, chapters, api, link }} {...data} onUpdate={update} />}
       {page === 'knowledge' && story && !route.record && <LearnedLore {...{ audit, story, link }} />}
       {page === 'timeline' && <AutomaticTimeline {...{ audit, chapters, story, link }} />}
@@ -114,10 +114,10 @@ function ScopedTools({ page, name, story, groups, chapters, route, api, link, on
   </div>;
 }
 
-export function WorkspaceTools({ page, name, story, groups, chapters, allChapters, route, api, link, loading, onChapterSaved, audit, onRecordsChanged }) {
+export function WorkspaceTools({ page, name, story, groups, chapters, allChapters, route, api, link, loading, onChapterSaved, audit, auditError, onRecordsChanged }) {
   if (loading) return <p role="status">Opening workspace…</p>;
   if (page === 'activity') return <ActivityPage key={story ?? ''} chapters={allChapters} {...{ story, name, api, link }} />;
   if (page === 'extensions') return <ExtensionsPage name={name} />;
   if (!story && !recordTypes[page]?.universal) return <FictionShelf purpose="tool" targetPage={page} title={name} {...{ groups, link }} />;
-  return <ScopedTools key={`${page}:${story ?? ''}:${route.chapter ?? ''}`} {...{ page, name, story, groups, chapters, route, api, link, onChapterSaved, audit, onRecordsChanged }} />;
+  return <ScopedTools key={`${page}:${story ?? ''}:${route.chapter ?? ''}`} {...{ page, name, story, groups, chapters, route, api, link, onChapterSaved, audit, auditError, onRecordsChanged }} />;
 }

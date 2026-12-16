@@ -108,6 +108,8 @@ For a distributed desktop build, configure a publisher-owned Desktop OAuth clien
 
 Chapters populate the Character Registry with source-linked observations. Import a master guide in the Knowledge Vault to learn explicit character profiles, timeline entries, and lore rules. Review findings and suggestions use those passages locally.
 
+Atlas checks the local library when it opens and refreshes the affected fiction after an import or sync. Reference changes refresh the review. **Continuity Center** combines grammar, timeline, character, lore, and canon findings, with chapter filters and links to the passages involved. The rules cover common wording issues and explicit evidence in the available sources. Review suggestions in context before revising a chapter.
+
 Desktop data and credentials are created in `.local/`. The browser edition uses IndexedDB. Distribution artifacts exclude runtime data. Clearing the app’s local data removes imported copies and stored connections. Source files remain in their original locations.
 
 ## License and contributions

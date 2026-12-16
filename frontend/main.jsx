@@ -92,8 +92,9 @@ function App() {
   const [drive, setDrive] = useState(null);
   const [drafts, setDrafts] = useState([]);
   const [plans, setPlans] = useState([]);
-  const [auditState, setAuditState] = useState(null);
+  const [audits, setAudits] = useState(() => new Map());
   const [auditRevision, setAuditRevision] = useState(0);
+  const auditCache = useRef(new Map());
   const changeChannel = useRef(null);
   const groups = useMemo(() => buildFictions(chapters, fictionNames), [chapters, fictionNames]);
   const requested = chapters.find(chapter => chapter.id === route.chapter);
@@ -104,7 +105,7 @@ function App() {
   const page = route.page;
   const requestedInStory = requested && fictionKey(requested) === active ? requested : undefined;
   const selected = requestedInStory ?? (page === 'preview' ? storyChapters[0] : undefined);
-  const audit = active && auditState?.story === active ? auditState : null;
+  const audit = audits.get(active);
   const link = target => routeHref(typeof target === 'string' ? { page: target } : target);
 
   function navigate(url) {
@@ -148,13 +149,35 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!active) return;
+    if (loading) return;
     const controller = new AbortController();
-    api(`${workspacePath}/audit?${new URLSearchParams({ story: active })}`, { signal: controller.signal })
-      .then(report => setAuditState({ story: active, report }))
-      .catch(error => { if (error.name !== 'AbortError') setAuditState({ story: active, error: error.message }); });
+    const { signal } = controller;
+    const stories = active ? [active, ...[...groups.keys()].filter(story => story !== active)] : [...groups.keys()];
+    const current = new Map();
+    const pending = [];
+    for (const story of stories) {
+      const signature = JSON.stringify([auditRevision, ...groups.get(story).map(chapter => chapter.id)]);
+      const previous = auditCache.current.get(story);
+      if (previous?.signature === signature) current.set(story, previous);
+      else pending.push({ story, signature });
+    }
+    auditCache.current = current;
+    setAudits(new Map(current));
+    async function checkFictions() {
+      for (const { story, signature } of pending) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (signal.aborted) return;
+        let result;
+        try { result = { report: await api(`${workspacePath}/audit?${new URLSearchParams({ story })}`, { signal }) }; }
+        catch (error) { result = { error: error.message }; }
+        if (signal.aborted) return;
+        if (result.report) current.set(story, { signature, ...result });
+        setAudits(previous => new Map(previous).set(story, result));
+      }
+    }
+    checkFictions();
     return () => controller.abort();
-  }, [active, storyChapters, auditRevision]);
+  }, [active, groups, loading, auditRevision]);
 
   useEffect(() => {
     const onBackOrForward = () => setSearch(window.location.search);
@@ -211,10 +234,10 @@ function App() {
       </header>
       <main id="atlas-main" className="atlas-main" tabIndex={-1}>
         {problem && <p className="message error" role="alert">{problem}</p>}
-        {active && page !== 'continuity' && Boolean(audit?.report?.findings.length) && <div className="continuity-banner" role="status">
-          <a href={link({ page: 'continuity', story: active })}>{audit.report.findings.length} continuity {audit.report.findings.length === 1 ? 'finding' : 'findings'} to review →</a></div>}
+        {active && page !== 'continuity' && Boolean(audit?.report && (audit.report.findings.length || audit.report.grammar)) && <div className="continuity-banner" role="status">
+          <a href={link({ page: 'continuity', story: active })}>{audit.report.findings.length + audit.report.grammar} chapter and reference findings to review →</a></div>}
         {audit?.error && ['continuity', 'timeline', 'characters'].includes(page) && <p className="message error" role="alert">{audit.error}</p>}
-        {page === 'home' ? <Dashboard {...{ chapters, groups, featured, drive, drafts, plans, link, loading }} /> :
+        {page === 'home' ? <Dashboard {...{ chapters, groups, featured, drive, drafts, plans, link, loading, audits }} /> :
           page === 'library' ? loading ? <p className="empty" role="status">Opening library…</p> :
             active ? <FictionPage key={active} story={active} chapters={storyChapters} link={link} /> : <FictionShelf groups={groups} link={link}>
               <FictionForm api={api} onCreated={title => { setFictionNames(previous => [...previous, title]); navigate(link({ page: 'library', story: title })); }} />
@@ -243,7 +266,7 @@ function App() {
             <section className="surface settings-card"><h2>Connections</h2>
               <div className="actions"><a className="secondary" href={link({ page: 'import', source: 'drive' })}>Google Drive</a>{!publicBuild && <a className="secondary" href={link('upload')}>AO3 publishing</a>}</div></section>
           </div> : <WorkspaceTools {...{ page, groups, route, api, link, loading, onRecordsChanged }} name={sectionNames[page]} story={active}
-            audit={audit?.report} chapters={storyChapters} allChapters={chapters} onChapterSaved={refreshChapters} />}
+            audit={audit?.report} auditError={audit?.error} chapters={storyChapters} allChapters={chapters} onChapterSaved={refreshChapters} />}
       </main>
     </div>
   </div>;

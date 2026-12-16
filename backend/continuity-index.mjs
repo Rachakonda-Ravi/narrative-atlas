@@ -123,21 +123,24 @@ function manuscriptCast(chapters, profiles) {
 
 function characterFindings(profiles, chapters) {
   const observations = [];
-  const targets = chapters.map(item => ({ passages: item.passages, source: passage => fromChapter(item, passage) }));
+  const counts = new Map();
   for (const profile of profiles) {
     const rules = traitPairs.filter(rule => rule.usual.test(profile.quote));
     if (!rules.length || !profile.aliases.length) continue;
     const statement = new RegExp(`(?<![\\p{L}])(?:${profile.aliases.map(escapePattern).join('|')})\\s+(?:is|was|seemed|became|grew|appeared)\\s+([^.!?\\n]{1,100})`, 'giu');
-    for (const target of targets) {
-      for (const passage of target.passages) {
+    for (const chapter of chapters) {
+      let count = counts.get(chapter.id) ?? 0;
+      for (const passage of chapter.passages) {
+        if (count === 30) break;
         const match = [...passage.text.matchAll(statement)].find(item => !/\b(?:not|never|neither|anything but)\b/i.test(item[1]) && rules.some(rule => rule.contrary.test(item[1])));
         if (!match) continue;
         const rule = rules.find(item => item.contrary.test(match[1]));
         observations.push({ kind: 'character', title: `Check ${profile.name}’s ${rule.trait}`, detail: profile.inferred ?
           'Two manuscript descriptions differ. Check whether the context explains the change.' : 'An explicit description differs from the saved character profile.',
-          quote: match[0], source: target.source(passage), compared: profile.source, comparedQuote: profile.quote });
-        if (observations.length === 30) return observations;
+          quote: match[0], source: fromChapter(chapter, passage), compared: profile.source, comparedQuote: profile.quote });
+        count++;
       }
+      counts.set(chapter.id, count);
     }
   }
   return observations;
@@ -179,12 +182,15 @@ function sourceFindings(records, chapters) {
     .map(item => ({ title: item.title, kind: item.kind === 'canon' ? 'canon' : 'lore', evidence: item.body.slice(0, 600),
       pattern: new RegExp(escapePattern(item.fields.contradiction.trim()), 'i'), source: { ...fromRecord(item), recordKind: item.kind } }))];
   const findings = [];
-  for (const chapter of chapters) for (const passage of chapter.passages) for (const rule of rules) {
-    const match = passage.text.match(rule.pattern);
-    if (!match) continue;
-    findings.push({ kind: rule.kind ?? 'canon', title: rule.title, detail: 'Review the wording against its source and any intentional divergence.', quote: match[0],
-      source: fromChapter(chapter, passage), compared: rule.source ?? { type: 'official', url: rule.url, title: 'Official reference' }, comparedQuote: rule.evidence });
-    if (findings.length === 50) return findings;
+  for (const chapter of chapters) {
+    const start = findings.length;
+    passages: for (const passage of chapter.passages) for (const rule of rules) {
+      const match = passage.text.match(rule.pattern);
+      if (!match) continue;
+      findings.push({ kind: rule.kind ?? 'canon', title: rule.title, detail: 'Review the wording against its source and any intentional divergence.', quote: match[0],
+        source: fromChapter(chapter, passage), compared: rule.source ?? { type: 'official', url: rule.url, title: 'Official reference' }, comparedQuote: rule.evidence });
+      if (findings.length - start === 50) break passages;
+    }
   }
   return findings;
 }
@@ -192,7 +198,7 @@ function sourceFindings(records, chapters) {
 function learnLore(records, chapters) {
   const items = [];
   function add(label, value, source) {
-    if (items.length >= 200 || !label.trim() || !value.trim()) return;
+    if (!label.trim() || !value.trim()) return;
     items.push({ label: label.trim(), value: value.trim(), source });
   }
   for (const record of records) {
@@ -218,16 +224,20 @@ function learnLore(records, chapters) {
     }
   }
   const findings = [];
+  const counts = new Map();
   for (const entries of Map.groupBy(items, item => item.label.toLowerCase()).values()) {
     const [first, ...rest] = entries;
     for (const item of rest) {
       if (first.value.replace(/[.!?]+$/, '').toLowerCase() === item.value.replace(/[.!?]+$/, '').toLowerCase()) continue;
+      const count = counts.get(item.source.id) ?? 0;
+      if (count === 40) continue;
+      counts.set(item.source.id, count + 1);
       findings.push({ kind: 'lore', title: `Compare sources for ${item.label}`,
         detail: 'Different wording was found for the same lore entry. Check whether it reflects a change of context.',
         quote: item.value, source: item.source, compared: first.source, comparedQuote: first.value });
     }
   }
-  return { items, findings: findings.slice(0, 40) };
+  return { items: items.slice(0, 200), findings };
 }
 
 export function auditFiction(records, chapters) {
@@ -249,8 +259,18 @@ export function auditFiction(records, chapters) {
   });
   const learned = learnLore([...lore, ...active.filter(item => item.kind === 'canon')], chapters);
   const findings = [...manual, ...dateFindings(events), ...characterFindings([...profiles, ...inferred], chapters), ...learned.findings, ...sourceFindings(active, chapters)];
-  const grammar = chapters.flatMap(chapter => proofFindings(chapter.passages).map(item => ({ ...item, source: { type: 'chapter', id: chapter.id, title: chapter.title, paragraph: item.paragraph } })));
-  return { events, profiles, candidates, learnedLore: learned.items, findings, grammar: grammar.length,
+  const grammar = chapters.flatMap(chapter => proofFindings(chapter.passages).map(item => ({ ...item, kind: 'grammar', detail: item.advice, source: fromChapter(chapter, item) })));
+  const chapterChecks = chapters.map(chapter => ({ id: chapter.id, number: chapter.number, title: chapter.title,
+    passages: chapter.passages.length, findings: { grammar: 0, timeline: 0, character: 0, lore: 0, canon: 0 } }));
+  const checksById = new Map(chapterChecks.map(check => [check.id, check]));
+  for (const item of [...findings, ...grammar]) {
+    const sourceIds = new Set([item.source, item.compared].filter(source => source?.type === 'chapter').map(source => source.id));
+    for (const id of sourceIds) {
+      const check = checksById.get(id);
+      if (check) check.findings[item.kind]++;
+    }
+  }
+  return { events, profiles, candidates, learnedLore: learned.items, findings, grammar: grammar.length, grammarFindings: grammar, chapterChecks,
     suggestions: reviewSuggestions([...findings, ...grammar]),
     checked: { chapters: chapters.length, profiles: profiles.length, references: lore.length } };
 }

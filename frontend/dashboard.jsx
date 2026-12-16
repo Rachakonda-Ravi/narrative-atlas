@@ -14,7 +14,7 @@ function Task({ glyph, title, description, link, target }) {
   </a>;
 }
 
-export function Dashboard({ chapters, groups, featured, drive, drafts, plans, link, loading }) {
+export function Dashboard({ chapters, groups, featured, drive, drafts, plans, link, loading, audits }) {
   const verified = drafts.filter(record => record.review_url).length;
   const pending = drafts.length - verified;
   return <div className="page-content dashboard">
@@ -61,9 +61,20 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
     <section aria-labelledby="story-collections-title" className="dashboard-stories">
       <div className="section-heading"><h2 id="story-collections-title">Story collections</h2><a className="text-link" href={link({ page: 'library' })}>View library →</a></div>
       {!groups.size && <p className="surface empty-section">Import a chapter to start a story collection.</p>}
-      <div className="story-grid">{[...groups].map(([story, items]) => <a key={story} className="story-tile" href={link({ page: 'library', story })}>
-        <span className="story-mark" aria-hidden="true">{fictionName(story)[0]}</span><span><strong>{fictionName(story)}</strong><small>{items.length} local {items.length === 1 ? 'chapter' : 'chapters'}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
-      </a>)}</div>
+      <div className="story-grid">{[...groups].map(([story, items]) => {
+        const result = audits.get(story);
+        const report = result?.report;
+        const count = report && report.findings.length + report.grammar;
+        return <div key={story}>
+          <a className="story-tile" href={link({ page: 'library', story })}>
+            <span className="story-mark" aria-hidden="true">{fictionName(story)[0]}</span><span><strong>{fictionName(story)}</strong><small>{items.length} local {items.length === 1 ? 'chapter' : 'chapters'}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
+          </a>
+          {items.length > 0 && <div className="story-check-status">
+            {report ? <a className="text-link" href={link({ page: 'continuity', story })}>{count ? `${count} ${count === 1 ? 'finding' : 'findings'} to review` : 'No findings from local checks'} →</a> :
+              result?.error ? <a className="text-link" href={link({ page: 'continuity', story })}>Check results unavailable →</a> : <small>Checking chapters…</small>}
+          </div>}
+        </div>;
+      })}</div>
     </section>
     <footer className="actions"><a className="text-link" href="/privacy.html">Privacy policy</a><a className="text-link" href="/terms.html">Terms of use</a></footer>
   </div>;

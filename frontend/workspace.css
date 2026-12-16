@@ -236,3 +236,4 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .chapter-with-action .book-upload-action { justify-self: start; margin-left: 53px; }
   .actions { flex-wrap: wrap; }
 }
+.story-check-status { padding: 7px 10px 2px; color: var(--muted); font-size: .86rem; }
