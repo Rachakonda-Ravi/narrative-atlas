@@ -1,0 +1,184 @@
+import React, { useState } from 'react';
+import { workspacePath } from './workspace-records.jsx';
+import { AiAssistant } from './workspace-ai.jsx';
+
+export function auditLink(link, story, source) {
+  if (source.type === 'chapter') return link({ page: 'preview', chapter: source.id, story, paragraph: source.paragraph });
+  return link({ page: source.recordKind ?? 'knowledge', story: source.story, record: source.id, section: source.line });
+}
+
+function AuditSource({ source, story, link }) {
+  if (source.type === 'official') return <a className="text-link" href={source.url} target="_blank" rel="noreferrer">{source.title} ↗</a>;
+  return <a className="text-link" href={auditLink(link, story, source)}>{source.title}{source.paragraph ? ` · Paragraph ${source.paragraph}` : ''} ↗</a>;
+}
+
+function Finding({ item, story, link }) {
+  return <article className="surface audit-finding">
+    <span className="audit-category">{{ timeline: 'Timeline', character: 'Character consistency', canon: 'Canon', lore: 'Lore' }[item.kind]}</span>
+    <h3>{item.title}</h3><p>{item.detail}</p>
+    <div className="audit-evidence">
+      <div>{item.quote && <blockquote>{item.quote}</blockquote>}<AuditSource source={item.source} {...{ story, link }} /></div>
+      {item.compared && <div>{item.comparedQuote && <blockquote>{item.comparedQuote}</blockquote>}<AuditSource source={item.compared} {...{ story, link }} /></div>}
+    </div>
+  </article>;
+}
+
+export function Suggestions({ audit, story, link, only = false }) {
+  const entries = audit?.suggestions ?? [];
+  if (!only && !entries.length) return null;
+  return <section className="surface worktool-list suggestion-bar" aria-labelledby="suggestions-title">
+    <div className="section-heading"><h2 id="suggestions-title">Suggestions</h2>{!only && <a className="text-link" href={link({ page: 'ideas', story })}>Open suggestions</a>}</div>
+    {!entries.length && <p className="drive-help">Suggestions appear when chapter checks find a point to review.</p>}
+    <ul className="reference-results">{(only ? entries : entries.slice(0, 3)).map((item, index) => <li key={index}>
+      <strong>{item.title}</strong><p>{item.detail}</p>
+      {item.quote && <small>{item.quote}</small>}
+      {item.source && <AuditSource source={item.source} {...{ story, link }} />}
+    </li>)}</ul>
+  </section>;
+}
+
+function EvidenceSearch({ api, link, story }) {
+  const [term, setTerm] = useState('');
+  const [source, setSource] = useState('lore');
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function search(event) {
+    event.preventDefault();
+    if (!term.trim()) return;
+    setBusy(true);
+    setError('');
+    setResults(null);
+    try { setResults(await api(`${workspacePath}/evidence?${new URLSearchParams({ story, term, source })}`)); }
+    catch (problem) { setError(problem.message); }
+    finally { setBusy(false); }
+  }
+  return <details className="surface worktool-editor audit-search">
+    <summary>Look up a passage</summary>
+    <form className="audit-search-form" onSubmit={search}>
+      <label>Exact word or phrase<input type="search" value={term} required maxLength={160} onChange={event => setTerm(event.target.value)} /></label>
+      <label>Search in<select value={source} onChange={event => setSource(event.target.value)}><option value="lore">Lore and canon</option><option value="chapters">Chapter text</option><option value="both">Lore and chapters</option></select></label>
+      <button type="submit" className="secondary" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button></form>
+    {error && <p className="message error" role="alert">{error}</p>}
+    {results && <ul className="reference-results">
+      {results.passages.map(item => <li key={`${item.id}:${item.paragraph}`}><a href={link({ page: 'preview', story, chapter: item.id, paragraph: item.paragraph })}>
+        {item.title} · Scene {item.scene}, paragraph {item.paragraph}</a><p>{item.text}</p></li>)}
+      {results.records.map(item => <li key={item.id}><a href={link({ page: item.kind, story: item.story, record: item.id })}>{item.title}</a><p>{item.text}</p></li>)}
+      {results.passages.length + results.records.length === 0 && <li>No matching passages in the selected sources.</li>}
+    </ul>}
+  </details>;
+}
+
+function ContextualReview({ audit, story, api, chapters, records, universal }) {
+  const [chapterId, setChapterId] = useState(chapters.at(-1)?.id ?? '');
+  const [prepared, setPrepared] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function prepare() {
+    setBusy(true);
+    setError('');
+    try {
+      const chapter = chapters.find(item => item.id === chapterId);
+      const { passages } = await api(`${workspacePath}/passages/${chapterId}`);
+      const text = passages.map(passage => `[Scene ${passage.scene}, paragraph ${passage.paragraph}] ${passage.text}`).join('\n\n');
+      const words = new Set(text.toLowerCase().match(/[\p{L}’'-]+/gu) ?? []);
+      const profiles = audit?.profiles.filter(item => item.aliases.some(name => words.has(name.toLowerCase()) || name.includes(' ') && text.toLowerCase().includes(name.toLowerCase()))) ?? [];
+      const chronology = audit?.events.filter(item => item.number === chapter.number) ?? [];
+      const context = [...profiles.map(item => `Character profile · ${item.name} (${item.source.title})\n${item.quote}`),
+        ...chronology.map(item => `Expected dates · ${item.date} (${item.source.title})\n${item.quote}`)].join('\n\n');
+      setPrepared({ id: chapter.id, story, title: chapter.title, body: [context, text].filter(Boolean).join('\n\n') });
+    } catch (problem) { setError(problem.message); }
+    finally { setBusy(false); }
+  }
+
+  if (!chapters.length) return null;
+  return <details className="surface worktool-editor audit-search"><summary>Contextual character and continuity review</summary>
+    <div className="worktool-inline"><label>Chapter<select value={chapterId} onChange={event => { setChapterId(event.target.value); setPrepared(null); }}>
+      {[...chapters].reverse().map(item => <option key={item.id} value={item.id}>{item.number && `${item.number} · `}{item.title}</option>)}</select></label>
+      <button type="button" className="secondary" disabled={busy || !chapterId} onClick={prepare}>{busy ? 'Preparing…' : 'Prepare review prompt'}</button></div>
+    {error && <p className="message error" role="alert">{error}</p>}
+    {prepared && <AiAssistant key={prepared.id} kind="continuity" {...{ api, records, universal }} record={prepared} />}
+  </details>;
+}
+
+export function ContinuityDesk({ audit, story, api, link, chapters, records, universal }) {
+  const [category, setCategory] = useState('all');
+  const findings = audit?.findings ?? [];
+  const timeline = findings.filter(item => item.kind === 'timeline').length;
+  const characters = findings.filter(item => item.kind === 'character').length;
+  const sources = findings.filter(item => ['canon', 'lore'].includes(item.kind)).length;
+  const displayed = findings.filter(item => category === 'all' || item.kind === category || category === 'source' && ['canon', 'lore'].includes(item.kind));
+  return <>
+    <section className="surface audit-status" aria-label="Automatic checks">
+      <div><strong>{audit ? findings.length : '—'}</strong><span>Findings to review</span></div>
+      <div><strong>{audit?.events.length ?? '—'}</strong><span>Dated chapter entries</span></div>
+      <div><strong>{audit?.profiles.length ?? '—'}</strong><span>Character profiles checked</span></div>
+      <div><strong>{audit?.checked.chapters ?? '—'}</strong><span>Chapter copies checked</span></div>
+    </section>
+    <section className="audit-review" aria-label="Continuity findings">
+      <div className="section-heading"><h2>Review findings</h2><div className="actions">
+        <a className="secondary" href={link({ page: 'timeline', story })}>Open Timeline</a><a className="secondary" href={link({ page: 'characters', story })}>Open Character Registry</a>
+      </div></div>
+      <div className="audit-filters" aria-label="Filter findings">{[['all', `All (${findings.length})`], ['timeline', `Timeline (${timeline})`], ['character', `Character (${characters})`], ['source', `Canon & lore (${sources})`]].map(([key, label]) =>
+        <button type="button" key={key} className="secondary" aria-pressed={category === key} onClick={() => setCategory(key)}>{label}</button>)}</div>
+      {displayed.map((item, index) => <Finding key={`${item.source.id}:${index}`} {...{ item, story, link }} />)}
+      {displayed.length === 0 && <p className="surface empty-section">{!audit ? 'Checking this fiction…' :
+        (audit.checked.chapters || audit.checked.references) ? 'No findings in this view from the current local checks.' : 'Import chapters or a continuity reference to begin checking this fiction.'}</p>}
+    </section>
+    <Suggestions {...{ audit, story, link }} />
+    <ContextualReview {...{ audit, story, api, chapters, records, universal }} />
+    <EvidenceSearch {...{ story, api, link }} />
+  </>;
+}
+
+export function AutomaticTimeline({ audit, chapters, story, link }) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const events = (audit?.events ?? []).filter(item => `Chapter ${item.number} ${item.date} ${item.title}`.toLowerCase().includes(term));
+  const findings = (audit?.findings ?? []).filter(item => item.kind === 'timeline');
+  return <section className="surface worktool-list automatic-timeline"><div className="section-heading"><h2>Chapter chronology</h2>
+    <a className="text-link" href={link({ page: 'continuity', story })}>{findings.length ? `${findings.length} timeline ${findings.length === 1 ? 'finding' : 'findings'} →` : 'Open continuity checks →'}</a></div>
+    <label className="worktool-search">Find a chapter or date<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <ol className="timeline-events">{events.map(item => <li key={`${item.source.id}:${item.number}:${item.source.line ?? ''}`}>
+      <time dateTime={item.start}>{item.date}</time><div><h3>Chapter {item.number} · {item.title}</h3>
+        {item.quote && <p>{item.quote}</p>}<AuditSource source={item.source} {...{ story, link }} /></div></li>)}</ol>
+    {!audit && <p role="status">Reading chapter dates…</p>}
+    {audit && !events.length && term && <p>No dated entries match this search.</p>}
+    {audit && !events.length && !term && <>
+      <p className="drive-help">No explicit chapter dates were found. Chapter order is available below.</p>
+      <ul className="worktool-entry-list">{chapters.map(item => <li key={item.id}><a href={link({ page: 'preview', chapter: item.id, story })}>{item.number && `Chapter ${item.number} · `}{item.title}</a></li>)}</ul>
+    </>}
+  </section>;
+}
+
+export function AutomaticCast({ audit, story, link }) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const profiles = (audit?.profiles ?? []).filter(item => [item.name, item.quote, ...item.aliases].join(' ').toLowerCase().includes(term));
+  const candidates = (audit?.candidates ?? []).filter(item => item.name.toLowerCase().includes(term));
+  return <section className="surface worktool-list"><div className="section-heading"><h2>Character evidence</h2>
+    <a className="text-link" href={link({ page: 'continuity', story })}>Check character consistency →</a></div>
+    <label className="worktool-search">Find a character or trait<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <div className="cast-cards">{profiles.map((item, index) => <details key={`${item.source.id}:${index}`} className="surface cast-card"><summary>{item.name}</summary>
+      <p>{item.quote}</p><AuditSource source={item.source} {...{ story, link }} /></details>)}</div>
+    {!profiles.length && <p className="drive-help">{term ? 'No character profiles match this search.' : 'Explicit profiles from the fiction’s lore appear here.'}</p>}
+    {candidates.length > 0 && <details className="worktool-guide"><summary>Recurring speakers in the manuscript ({candidates.length})</summary><ul className="reference-results">
+      {candidates.map(item => <li key={item.name}><strong>{item.name}</strong> · {item.count} dialogue tags<br /><AuditSource source={item.source} {...{ story, link }} /></li>)}</ul></details>}
+  </section>;
+}
+
+export function CanonShelf({ records = [], universal = [], story }) {
+  const [filter, setFilter] = useState('');
+  const items = [...records, ...universal].filter(item => !item.archived && item.kind === 'canon');
+  const fandoms = [...new Set(items.map(item => item.fields.fandom).filter(Boolean))].sort();
+  const shown = items.filter(item => !filter || item.fields.fandom === filter);
+  if (!items.length) return null;
+  return <section className="surface worktool-list"><div className="section-heading"><h2>Source library</h2>
+    <label>Fandom<select value={filter} onChange={event => setFilter(event.target.value)}><option value="">All fandoms</option>{fandoms.map(name => <option key={name}>{name}</option>)}</select></label></div>
+    <div className="canon-cards">{shown.map(item => <article key={item.id} className="surface cast-card">
+      <p className="reference-category">{[item.fields.fandom, item.fields.continuity, story && !item.story && 'Universal'].filter(Boolean).join(' · ')}</p>
+      <h3>{item.title}</h3>{item.body && <p>{item.body}</p>}{/^https?:\/\//i.test(item.fields.url ?? '') && <a className="text-link" href={item.fields.url} target="_blank" rel="noreferrer">Open source ↗</a>}
+    </article>)}</div>
+  </section>;
+}

@@ -1,0 +1,68 @@
+import React from 'react';
+import { fictionName } from '../shared/fiction.mjs';
+import { publicBuild } from './navigation.mjs';
+
+const numbers = new Intl.NumberFormat();
+
+export function PageHeading({ title, children, actions }) {
+  return <div className="page-heading"><div><h1>{title}</h1>{children && <p>{children}</p>}</div>{actions && <div className="actions">{actions}</div>}</div>;
+}
+
+function Task({ glyph, title, description, link, target }) {
+  return <a className="task-card" href={link(target)}>
+    <span className="task-icon" aria-hidden="true">{glyph}</span><span><strong>{title}</strong><small>{description}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
+  </a>;
+}
+
+export function Dashboard({ chapters, groups, featured, drive, drafts, plans, link, loading }) {
+  const verified = drafts.filter(record => record.review_url).length;
+  const pending = drafts.length - verified;
+  return <div className="page-content dashboard">
+    <section className="dashboard-hero" aria-labelledby="home-heading">
+      <div className="hero-text"><h1 id="home-heading">Chapter library</h1>
+        <p>Import chapters and check grammar, continuity, lore, and canon.</p>
+        <div className="actions"><a className="primary-button" href={link({ page: 'import' })}>Import a chapter <span aria-hidden="true">↓</span></a>
+          <a className="quiet-button" href={link({ page: 'library' })}>Open library <span aria-hidden="true">↗</span></a></div>
+      </div>
+      {featured && <a className="hero-chapter" href={link({ page: 'preview', chapter: featured.id })}>
+        <span className="hero-chapter-label">Chapter preview <span aria-hidden="true">↗</span></span>
+        <strong>{featured.title}</strong><small>{[featured.story, featured.number && `Chapter ${featured.number}`].filter(Boolean).join(' · ')}</small>
+      </a>}
+    </section>
+
+    <section className="workspace-metrics" aria-label="Workspace totals">
+      <div><strong>{loading ? '—' : numbers.format(groups.size)}</strong><span>Story collections</span></div>
+      <div><strong>{loading ? '—' : numbers.format(chapters.length)}</strong><span>Local chapters</span></div>
+      <div><strong>{loading ? '—' : numbers.format(chapters.reduce((sum, chapter) => sum + chapter.wordCount, 0))}</strong><span>Words in library</span></div>
+      {!publicBuild && <div><strong>{numbers.format(verified)}</strong><span>Verified AO3 drafts</span></div>}
+    </section>
+
+    <div className="dashboard-grid">
+      <section aria-labelledby="chapter-workflow-title">
+        <h2 id="chapter-workflow-title">Chapter workflow</h2>
+        <div className="task-list">
+          <Task glyph="↓" title="Import" description="Bring in one chapter from Drive or a local file." link={link} target={{ page: 'import' }} />
+          <Task glyph="◫" title="Chapter preview" description="Read the formatted chapter or inspect its AO3 HTML." link={link} target={{ page: 'preview', chapter: featured?.id }} />
+          <Task glyph="✓" title="Editorial Studio" description="Check the text or compare saved revisions." link={link} target={{ page: 'editorial' }} />
+        </div>
+      </section>
+      <section aria-labelledby="connections-title">
+        <h2 id="connections-title">Connections and releases</h2>
+        <div className="connection-card">
+          <div><span><strong>Google Drive</strong><small>Chapter import</small></span><a href={link({ page: 'import', source: 'drive' })} className="status-tag">{drive ? drive.connected ? 'Connected' : 'Set up' : 'Check connection'}</a></div>
+          {!publicBuild && <><div><span><strong>Archive of Our Own</strong><small>{pending ? `${pending} unverified ${pending === 1 ? 'attempt' : 'attempts'}` : 'Draft upload and verification'}</small></span><a href={link({ page: 'upload' })} className="status-tag">{verified ? 'Drafts' : 'Set up'}</a></div>
+            <div><span><strong>Release schedule</strong><small>Local release plans</small></span><a href={link({ page: 'upload', tab: 'schedule' })} className="status-tag">{plans.length ? `${plans.length} planned` : 'Open'}</a></div></>}
+        </div>
+      </section>
+    </div>
+
+    <section aria-labelledby="story-collections-title" className="dashboard-stories">
+      <div className="section-heading"><h2 id="story-collections-title">Story collections</h2><a className="text-link" href={link({ page: 'library' })}>View library →</a></div>
+      {!groups.size && <p className="surface empty-section">Import a chapter to start a story collection.</p>}
+      <div className="story-grid">{[...groups].map(([story, items]) => <a key={story} className="story-tile" href={link({ page: 'library', story })}>
+        <span className="story-mark" aria-hidden="true">{fictionName(story)[0]}</span><span><strong>{fictionName(story)}</strong><small>{items.length} local {items.length === 1 ? 'chapter' : 'chapters'}</small></span><span className="card-arrow" aria-hidden="true">↗</span>
+      </a>)}</div>
+    </section>
+  </div>;
+}
+

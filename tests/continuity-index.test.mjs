@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { auditFiction, datedRange } from '../backend/continuity-index.mjs';
+import { findReferenceSections, masterReferences, referenceSections } from '../shared/reference-reading.mjs';
+
+test('automatic chronology uses explicit dated rows and reports the original evidence', () => {
+  const body = `Division 1: Chapter archive
+Ch. 60
+Nov 3, 1990
+A river
+A small journey.
+Ch. 61
+Nov 2 to Nov 10, 1990
+Drafting in stone
+The story continues.
+Group B: Later questions`;
+  assert.equal(datedRange('Feb 30, 1990'), null);
+  assert.equal(datedRange('Nov 14'), null);
+  const report = auditFiction([{ id: 'tracker', kind: 'knowledge', title: 'Tracker', body, story: 'Story' }], []);
+  assert.deepEqual(report.events.map(item => [item.number, item.start, item.end]), [['60', '1990-11-03', '1990-11-03'], ['61', '1990-11-02', '1990-11-10']]);
+  assert.equal(report.findings[0].source.line, 5);
+  assert.equal(report.findings[0].compared.id, 'tracker');
+});
+
+test('character checks compare explicit descriptions to story profiles and suppress a negated description', () => {
+  const lore = { id: 'lore', title: 'Local lore', kind: 'knowledge', story: 'Story',
+    body: '3. Character Personality Bible\n3.1 Main cast\nHestia (Vesta): Personality: Warm, deeply caring and devoted to her friends.\n4. The setting' };
+  const chapter = { id: 'chapter', title: 'Sample chapter', story: 'Story', number: '1', passages: [
+    { text: 'Hestia was not uncaring.', paragraph: 1 }, { text: 'Hestia was uncaring toward all her old friends.', paragraph: 2 },
+  ] };
+  const result = auditFiction([lore], [chapter]);
+  assert.equal(result.profiles.length, 1);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].source.id, 'chapter');
+  assert.equal(result.findings[0].compared.id, lore.id);
+  assert.match(result.findings[0].quote, /toward all her old friends/);
+});
+
+test('reference search ranks section matches and links to the matching line, excluding Learn excerpts', () => {
+  const guide = { id: 'guide', title: 'Master Guide', kind: 'knowledge', fields: {}, story: '',
+    body: 'Master Guide\nDivision 1: Rules\nEach entry shape belongs to a family.\nTier 1: Domain Creators\nDetails.' };
+  const learn = { id: 'pdf', title: 'PDF', kind: 'learning', fields: { category: 'Writing craft' }, body: 'Entry shape.' };
+  const sections = referenceSections(guide);
+  assert.deepEqual(sections.map(item => item.title), ['Division 1: Rules', 'Tier 1: Domain Creators']);
+  const [result] = findReferenceSections(masterReferences([guide, learn]), 'entry shapes');
+  assert.equal(result.id, 'guide');
+  assert.equal(result.section, 2);
+  assert.equal(result.sectionTitle, 'Division 1: Rules');
+});

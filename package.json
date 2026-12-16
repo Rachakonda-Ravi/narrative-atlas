@@ -1,0 +1,27 @@
+{
+  "name": "narrative-atlas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "build:public": "vite build --mode public",
+    "start": "pnpm build && node backend/server.mjs",
+    "serve": "node backend/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.8.15",
+    "express": "^5.1.0",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.10.0",
+    "parse5": "^7.3.0",
+    "pdfjs-dist": "https://registry.yarnpkg.com/pdfjs-dist/-/pdfjs-dist-5.4.624.tgz",
+    "playwright-core": "^1.58.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "yauzl": "^3.2.0"
+  },
+  "devDependencies": {
+    "vite": "^7.2.0"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.local/
+.env*
+*.sqlite*
+*.dpapi
+client_secret*.json
+.openai/local*
+
