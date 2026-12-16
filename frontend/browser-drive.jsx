@@ -216,7 +216,7 @@ export function BrowserDrive({ onRefresh, link }) {
   return <section className="surface import-card"><h2>Google Drive</h2>
     {!clientId ? <><p>Direct browser sign-in requires the publisher’s Google OAuth configuration. You can import a folder from Google Drive for desktop.</p>
       <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a></> : <>
-      {testing && <p>Drive sign-in is available to invited Google test accounts. <a href={link({ page: 'import' })}>Local folder import</a> is available to everyone.</p>}
+      {testing && <p>Access to Google Drive may be limited while the app’s Google verification is incomplete. <a href={link({ page: 'import' })}>Local folder import</a> is available to everyone.</p>}
       <p>Google asks for read-only Drive access for both options. Atlas reads chapters in folders you choose to sync or individual files you import.</p>
       <label className="worktool-search">Filter Drive items<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>
       {testing && !folder && <label><input type="checkbox" checked={repeatConsent} onChange={event => setRepeatConsent(event.target.checked)} /> Show the Google permission screen again</label>}

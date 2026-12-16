@@ -8,7 +8,7 @@ Narrative Atlas is a writing and publishing workspace for fanfiction authors pre
 
 Choose **Import**, then select a local folder. The browser keeps imported chapters and review records on the current device. The app reads supported files whose names start with Chapter, including nested folders. Browsers that grant directory access can refresh while the app is open. Other browsers can import a new snapshot by choosing the folder again.
 
-Both hosted copies support local folder import. Drive sign-in on GitHub Pages is currently limited to invited testers. To try Drive with your own Google Cloud project, build a local copy using the walkthrough below.
+Both hosted copies support local folder import. Google’s verification for the GitHub Pages Drive connection is incomplete, so access may be limited. To try Drive with your own Google Cloud project, build a local copy using the walkthrough below.
 
 ## Prepare a chapter for publication
 
