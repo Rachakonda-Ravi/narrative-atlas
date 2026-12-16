@@ -1,4 +1,3 @@
-import { publicBuild } from './navigation.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { PageHeading } from './dashboard.jsx';
 
@@ -57,7 +56,6 @@ export function ChapterReader({ selected, chapters, story, api, link, paragraph 
 
   const index = chapters.findIndex(item => item.id === selected?.id);
   const adjacent = index >= 0 ? [chapters[index - 1], chapters[index + 1]] : [];
-  const canDraft = chapter?.story && Number(chapter.number) >= 2 && Number.isInteger(Number(chapter.number));
 
   return <div className="page-content reading-page">
     <a className="text-link book-back" href={link({ page: 'library', story })}>← Fiction contents</a>
@@ -65,7 +63,7 @@ export function ChapterReader({ selected, chapters, story, api, link, paragraph 
       <button type="button" className="secondary" onClick={copyHtml}>Copy HTML</button>
       <button type="button" className="secondary" onClick={downloadHtml}>Download HTML ↓</button>
       <a className="secondary" href={link({ page: 'editorial', story, chapter: chapter.id })}>Editorial review</a>
-      {!publicBuild && canDraft && <a className="primary-button" href={link({ page: 'upload', story, chapter: chapter.id })}>Open publishing ↗</a>}
+      <a className="primary-button" href={link({ page: 'upload', story, chapter: chapter.id })}>Open publishing</a>
     </>}>{selected?.story}</PageHeading>
     {notice && <p className="message" role="status">{notice}</p>}
     {problem && <p className="message error" role="alert">{problem}</p>}

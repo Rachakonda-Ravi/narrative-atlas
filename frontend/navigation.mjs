@@ -27,7 +27,8 @@ export function readRoute(search) {
   return { page, chapter, story: params.get('story'), record: params.get('record'),
     section: /^\d{1,6}$/.test(params.get('section') ?? '') ? Number(params.get('section')) : null,
     paragraph: page === 'preview' && /^\d{1,6}$/.test(paragraph ?? '') && Number(paragraph) > 0 ? Number(paragraph) : null,
-    source: oauth || params.get('source') === 'drive' ? 'drive' : 'local', tab: params.get('tab') === 'schedule' ? 'schedule' : 'drafts' };
+    source: oauth || params.get('source') === 'drive' ? 'drive' : 'local',
+    tab: ['ffn', 'schedule'].includes(params.get('tab')) ? params.get('tab') : 'drafts' };
 }
 
 export function routeHref({ page, chapter, story, source, tab, record, paragraph, section }) {
@@ -39,7 +40,7 @@ export function routeHref({ page, chapter, story, source, tab, record, paragraph
   if (record) params.set('record', record);
   if (section != null && page === 'knowledge') params.set('section', section);
   if (page === 'import' && source === 'drive') params.set('source', 'drive');
-  if (page === 'upload' && tab === 'schedule') params.set('tab', 'schedule');
+  if (page === 'upload' && ['ffn', 'schedule'].includes(tab)) params.set('tab', tab);
   return params.size ? `/?${params}` : '/';
 }
 

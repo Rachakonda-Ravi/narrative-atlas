@@ -19,8 +19,8 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
   const pending = drafts.length - verified;
   return <div className="page-content dashboard">
     <section className="dashboard-hero" aria-labelledby="home-heading">
-      <div className="hero-text"><h1 id="home-heading">Chapter library</h1>
-        <p>Import chapters and check grammar, continuity, lore, and canon.</p>
+      <div className="hero-text"><h1 id="home-heading">Prepare your next AO3 chapter</h1>
+        <p>Bring in chapters you write, review grammar and continuity, and prepare uploads for Archive of Our Own.</p>
         <div className="actions"><a className="primary-button" href={link({ page: 'import' })}>Import a chapter <span aria-hidden="true">↓</span></a>
           <a className="quiet-button" href={link({ page: 'library' })}>Open library <span aria-hidden="true">↗</span></a></div>
       </div>
@@ -44,13 +44,14 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
           <Task glyph="↓" title="Import" description="Bring in chapters from local files or Google Drive." link={link} target={{ page: 'import' }} />
           <Task glyph="◫" title="Chapter preview" description="Read the formatted chapter or inspect its AO3 HTML." link={link} target={{ page: 'preview', chapter: featured?.id }} />
           <Task glyph="✓" title="Editorial Studio" description="Check the text or compare saved revisions." link={link} target={{ page: 'editorial' }} />
+          <Task glyph="↗" title="Publishing" description="Prepare AO3 drafts or FanFiction.Net uploads." link={link} target={{ page: 'upload' }} />
         </div>
       </section>
       <section aria-labelledby="connections-title">
         <h2 id="connections-title">Connections and releases</h2>
         <div className="connection-card">
           <div><span><strong>Google Drive</strong><small>Chapter import</small></span><a href={link({ page: 'import', source: 'drive' })} className="status-tag">{drive ? drive.connected ? 'Connected' : 'Set up' : 'Check connection'}</a></div>
-          <div><span><strong>Publishing</strong><small>{pending ? `${pending} unverified draft attempts` : 'Draft preparation and release plans'}</small></span>
+          <div><span><strong>AO3 publishing</strong><small>{pending ? `${pending} unverified draft attempts` : 'Chapter drafts and release plans'}</small></span>
             <a href={link({ page: 'upload' })} className="status-tag">Open</a></div>
           <div><span><strong>Release schedule</strong><small>Local release plans</small></span><a href={link({ page: 'upload', tab: 'schedule' })} className="status-tag">{plans.length ? `${plans.length} planned` : 'Open'}</a></div>
         </div>

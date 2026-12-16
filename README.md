@@ -1,6 +1,6 @@
 # Narrative Atlas
 
-Narrative Atlas imports chapters from folders and checks grammar, timeline consistency, characterization, lore, and canon. The library keeps each fiction separate and links findings to the passages and references behind them.
+Narrative Atlas is a writing and publishing workspace for fanfiction authors preparing chapters for Archive of Our Own (AO3). Write in your preferred editor, import the chapter, check grammar and continuity, and prepare it for upload. The library keeps each fiction separate and links findings to their source passages.
 
 [Open Narrative Atlas on GitHub Pages](https://rachakonda-ravi.github.io/) · [Open on Sites](https://narrative-atlas.guidingdock8.chatgpt.site)
 
@@ -8,7 +8,16 @@ Narrative Atlas imports chapters from folders and checks grammar, timeline consi
 
 Choose **Import**, then select a local folder. The browser keeps imported chapters and review records on the current device. The app reads supported files whose names start with Chapter, including nested folders. Browsers that grant directory access can refresh while the app is open. Other browsers can import a new snapshot by choosing the folder again.
 
-Both hosted copies support local folder import. Drive sign-in on GitHub Pages is currently limited to invited testers. To try Drive with your own Google Cloud project, build a local or self-hosted copy using the walkthrough below.
+Both hosted copies support local folder import. Drive sign-in on GitHub Pages is currently limited to invited testers. To try Drive with your own Google Cloud project, build a local copy using the walkthrough below.
+
+## Prepare a chapter for publication
+
+1. Write your chapter in Google Docs, Word, or another editor. Import it as a local file or bring it in from Google Drive.
+2. Open the fiction in **Library**. Review the chapter's formatting, grammar, character evidence, timeline, and canon notes.
+3. For **AO3**, open **Publishing → AO3 drafts** and select the chapter. Copy its HTML from the preview, open your work on AO3 in the same browser, choose **Add Chapter**, and paste into the AO3 HTML editor. Review the preview and choose **Save As Draft** when you want to keep it for later.
+4. For **FanFiction.Net**, open **Publishing → FanFiction.Net**. Download the HTML from the preview, upload it as a Story document in **Publish → Doc Manager**, and add it through **Manage Stories**. [FanFiction.Net guidelines](https://www.fanfiction.net/guidelines/)
+
+The release schedule saves publishing plans in Atlas. Authors complete uploads and publishing in the destination site.
 
 ## Connect your own Google Drive
 
@@ -36,7 +45,7 @@ Google Picker's per-file `drive.file` scope does not give this app access to all
 4. Leave **Authorized redirect URIs** empty. The browser edition uses Google's account chooser and token pop-up.
 5. Create the client and copy the **Client ID** ending in `.apps.googleusercontent.com`. The browser build uses this ID only. Keep the client secret, downloaded client JSON, and access tokens private.
 
-For your own hosted build, register its HTTPS origin as well, for example `https://your-account.github.io`. Provide only the origin, with no path or query. [Google Web client setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
+If you have permission to host a copy, register its HTTPS origin as well, for example `https://your-account.github.io`. Provide only the origin, with no path or query. [Google Web client setup](https://developers.google.com/identity/oauth2/web/guides/get-google-api-clientid)
 
 ### 3. Build and start the browser edition
 
@@ -81,9 +90,9 @@ Atlas Drive Demo/
 
 If Google reports `origin_mismatch`, check the exact scheme, hostname, and port in **Clients**. If it reports `access_denied`, check which account signed in and whether it is on the test-user list. If the buttons cannot open sign-in, allow Google's pop-up for the app and try in a regular browser.
 
-### 5. Host your own copy
+### 5. Configure an authorized hosted copy
 
-Deploy the contents of `dist/` at the root of an HTTPS site you control. For GitHub Pages, you can publish them from a public `your-account.github.io` repository with an empty `.nojekyll` file in its root. Select its publishing branch and root directory under **Settings → Pages**. Register the hosted origin on the Web client and keep `privacy.html` available alongside the app.
+If the project maintainers have given you written permission to host a copy, deploy the contents of `dist/` at the root of an HTTPS site you control. For GitHub Pages, select your publishing branch and root directory under **Settings → Pages** and include an empty `.nojekyll` file. Register the hosted origin on your Web client and keep the privacy policy and terms available alongside the app.
 
 Testing restricts the app to the Google accounts you list. To open Drive sign-in to the general public, the publisher must verify the hosting domain and complete Google's review for the restricted read-only Drive scope. Users can then authorize the publisher's client using their own Google accounts. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) · [Google verification requirements](https://support.google.com/cloud/answer/13464321)
 
@@ -97,6 +106,10 @@ For a distributed desktop build, configure a publisher-owned Desktop OAuth clien
 
 ## Review and data
 
-Chapters populate the Character Registry with source-linked observations. Import a master guide in the Knowledge Vault to learn explicit character profiles, timeline entries, and lore rules. Review findings and suggestions use those passages locally. Publishing keeps release plans and opens AO3 in a new tab in the current browser. Automatic uploads are paused.
+Chapters populate the Character Registry with source-linked observations. Import a master guide in the Knowledge Vault to learn explicit character profiles, timeline entries, and lore rules. Review findings and suggestions use those passages locally.
 
 Desktop data and credentials are created in `.local/`. The browser edition uses IndexedDB. Distribution artifacts exclude runtime data. Clearing the app’s local data removes imported copies and stored connections. Source files remain in their original locations.
+
+## License and contributions
+
+Source is available for personal, noncommercial use. You may use an official hosted copy or run a local copy. To contribute, make a GitHub fork, work on a branch, and open a pull request here. Public hosting of independent copies or derivatives, redistribution outside the GitHub contribution workflow, rebranding, and commercial use require separate written permission. See the [Narrative Atlas license](LICENSE.md) for the full terms. Third-party dependencies retain their own licenses.

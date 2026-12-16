@@ -136,6 +136,8 @@ export function BrowserDrive({ onRefresh, link }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [repeatConsent, setRepeatConsent] = useState(false);
   latestListener = onRefresh;
   useEffect(() => {
     if (!clientId) return;
@@ -164,7 +166,7 @@ export function BrowserDrive({ onRefresh, link }) {
           callback: result => result.access_token && result.scope?.split(/\s+/).length === 1 && result.scope === scope ?
             resolve(result) : reject(new Error('Google did not grant read-only Drive access.')),
           error_callback: () => reject(new Error('Open the Google sign-in pop-up to continue.')) });
-        client.requestAccessToken({ prompt: 'select_account' });
+        client.requestAccessToken({ prompt: testing && repeatConsent ? 'select_account consent' : 'select_account' });
       });
       access?.controller.abort();
       const expires = Number(token.expires_in);
@@ -215,6 +217,8 @@ export function BrowserDrive({ onRefresh, link }) {
       <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a></> : <>
       {testing && <p>Drive sign-in is available to invited Google test accounts. <a href={link({ page: 'import' })}>Local folder import</a> is available to everyone.</p>}
       <p>Google asks for read-only Drive access for both options. Atlas reads chapters in folders you choose to sync or individual files you import.</p>
+      <label className="worktool-search">Filter Drive items<input type="search" value={filter} onChange={event => setFilter(event.target.value)} /></label>
+      {testing && !folder && <label><input type="checkbox" checked={repeatConsent} onChange={event => setRepeatConsent(event.target.checked)} /> Show the Google permission screen again</label>}
       <div className="actions">
         <button type="button" className="primary-button" disabled={busy || !oauth} onClick={() => connect('folder')}>Choose a folder</button>
         <button type="button" className="secondary" disabled={busy || !oauth} onClick={() => connect('browse')}>Browse Drive</button>
@@ -223,9 +227,14 @@ export function BrowserDrive({ onRefresh, link }) {
       {folder && <><h3>{folder.name}</h3><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse(driveRoot))}>My Drive</button>
         {mode === 'browse' && <button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse({ id: 'shared', name: 'Shared with me' }))}>Shared with me</button>}
         {!['root', 'shared'].includes(folder.id) && <button type="button" className="primary-button" disabled={busy} onClick={() => run(trackFolder)}>Import and sync this folder</button>}</div>
-        <ul className="worktool-entry-list">{items.filter(item => mode === 'browse' || item.mimeType === folderMime).map(item => <li key={item.id}>
+        <ul className="worktool-entry-list">{items.filter(item => (mode === 'browse' || item.mimeType === folderMime) &&
+          item.name.toLowerCase().includes(filter.trim().toLowerCase())).map(item => <li key={item.id}>
           {[folderMime, docMime, wordMime].includes(item.mimeType) ? <button type="button" className="secondary" disabled={busy}
-            onClick={() => run(() => item.mimeType === folderMime ? browse(item) : importFile(item))}>{item.name}</button> : <span>{item.name}</span>}</li>)}</ul></>}
+            onClick={() => run(() => {
+              if (item.mimeType !== folderMime) return importFile(item);
+              setFilter('');
+              return browse(item);
+            })}>{item.name}</button> : <span>{item.name}</span>}</li>)}</ul></>}
       {busy && <p role="status">Working with Google Drive…</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p className="message error" role="alert">{error}</p>}
