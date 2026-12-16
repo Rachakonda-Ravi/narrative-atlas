@@ -203,8 +203,9 @@ export function BrowserDrive({ onRefresh, link }) {
     if (result) { setNotice(`${result.count} chapters in the library.`); setError(result.errors.slice(0, 4).join(' ')); }
   }
   async function importFile(item) {
+    const signal = access?.controller.signal;
     const { name, bytes } = await downloadChapter(item);
-    const result = await publicApi('/api/chapters', { method: 'POST', headers: { 'X-File-Name': encodeURIComponent(name) }, body: bytes });
+    const result = await publicApi('/api/chapters', { method: 'POST', signal, headers: { 'X-File-Name': encodeURIComponent(name) }, body: bytes });
     await onRefresh();
     setNotice(result.duplicate ? 'That chapter is already in your library.' : 'Chapter imported.');
   }

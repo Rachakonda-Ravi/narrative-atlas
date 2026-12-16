@@ -28,12 +28,13 @@ function currentChapters(state) {
   return state.chapters.filter(item => !item.tracking || active.has(item.id));
 }
 
-async function storeChapter(name, bytes, { story, tracking } = {}) {
+async function storeChapter(name, bytes, { story, tracking, signal } = {}) {
   const converted = await convertBrowser(name, bytes);
   const fingerprint = new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer()));
   const hash = Array.from(fingerprint, byte => byte.toString(16).padStart(2, '0')).join('');
   let output;
   await updateBrowser(storageKey, data => {
+    signal?.throwIfAborted();
     const state = data ?? initial();
     if (tracking) story = chapterPlacement({ name, firstLines: firstChapterLines(converted.html), folders: tracking.path.split('/').slice(0, -1),
       known: [...state.fictions, ...currentChapters(state).map(item => item.story).filter(Boolean)] });
@@ -53,28 +54,33 @@ export async function publicApi(path, options = {}) {
   const route = url.pathname;
   const method = options.method ?? 'GET';
   const story = url.searchParams.get('story') ?? '';
-  if (route === '/api/chapters' && method === 'POST') return storeChapter(headerValue(options, 'x-file-name'), options.body, { story: headerValue(options, 'x-fiction') || undefined });
+  if (route === '/api/chapters' && method === 'POST') return storeChapter(headerValue(options, 'x-file-name'), options.body,
+    { story: headerValue(options, 'x-fiction') || undefined, signal: options.signal });
   if (route === '/api/folders/local' && method === 'POST') return { id: `local:${crypto.randomUUID()}` };
   if (route === '/api/folders/drive') return { folders: [] };
   const folder = route.match(/^\/api\/folders\/local\/([^/]+)(?:\/(file|commit))?$/);
+  const sourceId = folder && decodeURIComponent(folder[1]);
+  if (folder && !/^(?:local:[a-f0-9-]{36}|drive:[\w-]{1,200}(?::[\w-]{1,200})?)$/i.test(sourceId)) fail('Invalid folder source.');
   if (folder?.[2] === 'file' && method === 'POST') {
     const relative = headerValue(options, 'x-relative-path');
-    return storeChapter(relative.split('/').at(-1), options.body, { tracking: { source: decodeURIComponent(folder[1]), path: relative, revision: headerValue(options, 'x-source-revision') } });
+    return storeChapter(relative.split('/').at(-1), options.body, { signal: options.signal,
+      tracking: { source: sourceId, path: relative, revision: headerValue(options, 'x-source-revision') } });
   }
   if (folder?.[2] === 'commit' && method === 'POST') {
-    const source = decodeURIComponent(folder[1]);
     const { paths } = asJson(options);
+    if (!Array.isArray(paths) || paths.some(path => typeof path !== 'string')) fail('Invalid folder entries.');
     const state = await updateBrowser(storageKey, data => {
+      options.signal?.throwIfAborted();
       const state = data ?? initial();
       const current = new Map();
-      for (const chapter of state.chapters.filter(item => item.tracking?.source === source)) current.set(chapter.tracking.path, chapter);
-      state.folders[source] = paths.flatMap(path => {
+      for (const chapter of state.chapters.filter(item => item.tracking?.source === sourceId)) current.set(chapter.tracking.path, chapter);
+      state.folders[sourceId] = [...new Set(paths)].flatMap(path => {
         const chapter = current.get(path);
         return chapter ? [{ path, revision: chapter.tracking.revision, id: chapter.id }] : [];
       });
       return state;
     });
-    return { count: state.folders[source].length };
+    return { count: state.folders[sourceId].length };
   }
   if (route === '/api/workspace/fictions' && method === 'POST') {
     const title = asJson(options).title?.trim();
@@ -123,7 +129,7 @@ export async function publicApi(path, options = {}) {
 
   const state = await readBrowser(storageKey) ?? initial();
   const chapters = currentChapters(state);
-  if (folder) return { entries: state.folders[decodeURIComponent(folder[1])] ?? [] };
+  if (folder) return { entries: state.folders[sourceId] ?? [] };
   if (route === '/api/chapters') return chapters.map(({ html, hash, tracking, ...chapter }) => chapter);
   if (route.startsWith('/api/chapters/')) {
     const chapter = state.chapters.find(item => item.id === route.split('/').at(-1));

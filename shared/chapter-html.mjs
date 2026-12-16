@@ -14,8 +14,11 @@ export function escapeHtml(value) {
 function readDeclarations(style = '') {
   const values = new Map();
   for (const declaration of style.split(';')) {
-    const match = declaration.match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/);
-    if (match) values.set(match[1].toLowerCase(), match[2].toLowerCase());
+    const colon = declaration.indexOf(':');
+    if (colon === -1) continue;
+    const property = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration.slice(colon + 1).trim();
+    if (/^[\w-]+$/.test(property) && !/[\r\n\u2028\u2029]/u.test(value)) values.set(property, value.toLowerCase());
   }
   return values;
 }
