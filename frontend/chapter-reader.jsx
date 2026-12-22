@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PageHeading } from './dashboard.jsx';
+import { downloadChapterHtml } from './chapter-export.mjs';
 
 function startsWithChapterTitle(chapter) {
   const first = new DOMParser().parseFromString(chapter.html, 'text/html').body.firstElementChild;
@@ -35,12 +36,7 @@ export function ChapterReader({ selected, chapters, story, api, link, paragraph 
   }, [chapter, paragraph, view]);
 
   function downloadHtml() {
-    const url = URL.createObjectURL(new Blob([`${chapter.html}\n`], { type: 'text/html;charset=utf-8' }));
-    const download = document.createElement('a');
-    download.href = url;
-    download.download = `${[chapter.number && `Chapter ${chapter.number}`, chapter.title].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*]/g, '')}.html`;
-    download.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadChapterHtml(chapter);
   }
 
   async function copyHtml() {

@@ -2,20 +2,20 @@
 
 Narrative Atlas is a writing and publishing workspace for fanfiction authors preparing chapters for Archive of Our Own (AO3). Write in your preferred editor, import the chapter, check grammar and continuity, and prepare it for upload. The library keeps each fiction separate and links findings to their source passages.
 
-[Open Narrative Atlas on GitHub Pages](https://rachakonda-ravi.github.io/) · [Open on Sites](https://narrative-atlas.guidingdock8.chatgpt.site)
+[Open Narrative Atlas on Sites](https://narrative-atlas.guidingdock8.chatgpt.site)
 
 ## Browser edition
 
 Choose **Import**, then select a local folder. The browser keeps imported chapters and review records on the current device. The app reads supported files whose names start with Chapter, including nested folders. Browsers that grant directory access can refresh while the app is open. Other browsers can import a new snapshot by choosing the folder again.
 
-Both hosted copies support local folder import. Google’s verification for the GitHub Pages Drive connection is incomplete, so access may be limited. To try Drive with your own Google Cloud project, build a local copy using the walkthrough below.
+The hosted edition supports local folder import and chapter conversion. To browse or sync Drive, download the source and configure your own Google Cloud project using the walkthrough below.
 
 ## Prepare a chapter for publication
 
 1. Write your chapter in Google Docs, Word, or another editor. Import it as a local file or bring it in from Google Drive.
 2. Open the fiction in **Library**. Review the chapter's formatting, grammar, character evidence, timeline, and canon notes.
-3. For **AO3**, open **Publishing → AO3 drafts** and select the chapter. Copy its HTML from the preview, open your work on AO3 in the same browser, choose **Add Chapter**, and paste into the AO3 HTML editor. Review the preview and choose **Save As Draft** when you want to keep it for later.
-4. For **FanFiction.Net**, open **Publishing → FanFiction.Net**. Download the HTML from the preview, upload it as a Story document in **Publish → Doc Manager**, and add it through **Manage Stories**. [FanFiction.Net guidelines](https://www.fanfiction.net/guidelines/)
+3. For **AO3**, open **Publishing → AO3 drafts**, select the chapter, and choose **Copy AO3 HTML**. Open your work on AO3, choose **Add Chapter**, and paste into the HTML editor. Review the preview and save it as a draft.
+4. For **FanFiction.Net**, open **Publishing → FanFiction.Net**, select the chapter, and choose **Download FanFiction.Net HTML**. Upload the standalone HTML as a Story document in **Publish → Doc Manager**, then add it through **Manage Stories**. [FanFiction.Net guidelines](https://www.fanfiction.net/guidelines/)
 
 The release schedule saves publishing plans in Atlas. Authors complete uploads and publishing in the destination site.
 

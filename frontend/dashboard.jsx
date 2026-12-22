@@ -76,7 +76,7 @@ export function Dashboard({ chapters, groups, featured, drive, drafts, plans, li
         </div>;
       })}</div>
     </section>
-    <footer className="actions"><a className="text-link" href="/privacy.html">Privacy policy</a><a className="text-link" href="/terms.html">Terms of use</a></footer>
+    <footer className="actions"><a className="text-link" href="https://github.com/Rachakonda-Ravi/narrative-atlas">Source code and setup</a><a className="text-link" href="/privacy.html">Privacy policy</a><a className="text-link" href="/terms.html">Terms of use</a></footer>
   </div>;
 }
 

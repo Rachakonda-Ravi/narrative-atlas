@@ -1,7 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageHeading } from './dashboard.jsx';
 import { filterChapters } from './fiction-library.jsx';
 import { fictionName } from '../shared/fiction.mjs';
+import { downloadChapterHtml } from './chapter-export.mjs';
+
+function ChapterOutput({ selected, tab, api }) {
+  const [chapter, setChapter] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const ffn = tab === 'ffn';
+  useEffect(() => {
+    const controller = new AbortController();
+    api(`/api/chapters/${selected.id}`, { signal: controller.signal }).then(setChapter).catch(problem => {
+      if (!controller.signal.aborted) setError(problem.message);
+    });
+    return () => controller.abort();
+  }, [api, selected.id]);
+
+  async function copy() {
+    setError('');
+    setNotice('');
+    try {
+      await navigator.clipboard.writeText(chapter.html);
+      setNotice('AO3 HTML copied.');
+    } catch {
+      setError('Clipboard access is unavailable. Download the HTML or copy it from Chapter preview.');
+    }
+  }
+  return <>
+    {chapter?.omittedImages > 0 && <p>{chapter.omittedImages} {chapter.omittedImages === 1 ? 'image was' : 'images were'} omitted during conversion.</p>}
+    <div className="actions">
+      {!ffn && <button type="button" className="primary-button" disabled={!chapter} onClick={copy}>Copy AO3 HTML</button>}
+      <button type="button" className={ffn ? 'primary-button' : 'secondary'} disabled={!chapter}
+        onClick={() => downloadChapterHtml(chapter, tab)}>{ffn ? 'Download FanFiction.Net HTML' : 'Download AO3 HTML'}</button>
+    </div>
+    {!chapter && !error && <p role="status">Loading chapter…</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p className="message error" role="alert">{error}</p>}
+  </>;
+}
 
 const localDate = (date, zone) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(date));
 
@@ -81,8 +118,9 @@ export function PublishingPage({ selected, story, chapters, drafts, plans, tab, 
         <section className="surface publishing-card">
           <h2>{tab === 'ffn' ? 'Prepare a FanFiction.Net chapter' : 'Prepare an Archive of Our Own draft'}</h2>
           <p>{tab === 'ffn' ?
-            'Download the chapter HTML from preview. In FanFiction.Net, open Publish, then Doc Manager, and upload it as a Story document. Use Manage Stories to add the chapter to your work.' :
-            'Copy the chapter HTML from preview. Open your work on AO3, choose Add Chapter, paste into the HTML editor, and save a draft for review.'}</p>
+            'Download a standalone HTML file. In FanFiction.Net, open Publish, then Doc Manager, and upload it as a Story document. Use Manage Stories to add the chapter to your work.' :
+            'Copy the chapter HTML. Open your work on AO3, choose Add Chapter, paste into the HTML editor, and save a draft for review.'}</p>
+          {selected && <ChapterOutput key={`${selected.id}:${tab}`} {...{ selected, tab, api }} />}
           <div className="actions">
             {selected && <a className="secondary" href={link({ page: 'preview', chapter: selected.id, story })}>Open chapter preview and HTML</a>}
             {tab === 'ffn' ?
