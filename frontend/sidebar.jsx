@@ -52,7 +52,7 @@ export function Sidebar({ page, chapter, active, groups, link }) {
   }
 
   return <aside className={`atlas-sidebar${mobileOpen ? ' is-open' : ''}`}>
-    <a className="brand" href="/"><span className="brand-mark" aria-hidden="true">N</span><span>Narrative Atlas</span></a>
+    <a className="brand" href="./"><span className="brand-mark" aria-hidden="true">N</span><span>Narrative Atlas</span></a>
     <button type="button" className="secondary atlas-menu" aria-expanded={mobileOpen} aria-controls="atlas-navigation" onClick={() => setMobileOpen(value => !value)}>Menu</button>
     <nav aria-label="Narrative Atlas" id="atlas-navigation" onClick={event => {
       if (event.target.closest('a')) setMobileOpen(false);

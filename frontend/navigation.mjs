@@ -41,7 +41,8 @@ export function routeHref({ page, chapter, story, source, tab, record, paragraph
   if (section != null && page === 'knowledge') params.set('section', section);
   if (page === 'import' && source === 'drive') params.set('source', 'drive');
   if (page === 'upload' && ['ffn', 'schedule'].includes(tab)) params.set('tab', tab);
-  return params.size ? `/?${params}` : '/';
+  const base = import.meta.env?.BASE_URL ?? "/";
+  return params.size ? `${base}?${params}` : base;
 }
 
 export const themes = { system: 'System', light: 'Light', dark: 'Dark' };

@@ -52,26 +52,58 @@ function LocalImport({ api, onRefresh, link, story }) {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
-  async function importFile(event) {
-    const [file] = event.target.files;
-    event.target.value = '';
-    if (!file) return;
+  const [title, setTitle] = useState('');
+  const [draft, setDraft] = useState('');
+  const [rich, setRich] = useState('');
+  const [summary, setSummary] = useState('');
+  async function importFiles(files) {
+    if (!files.length || busy) return;
     setBusy(true);
     setError('');
     setResult(null);
-    try {
+    setSummary('');
+    const errors = [];
+    let duplicates = 0;
+    for (const file of files) {
+      try {
       const imported = await api('/api/chapters', { method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name),
           ...(story ? { 'X-Fiction': encodeURIComponent(story) } : {}) }, body: file });
-      await onRefresh();
+      if (imported.duplicate) duplicates++;
       setResult(imported);
-    } catch (problem) { setError(problem.message); }
+      } catch (problem) { errors.push(file.name + ': ' + problem.message); }
+    }
+    setSummary(`${files.length - errors.length} of ${files.length} processed, ${duplicates} already in the library.`);
+    try { await onRefresh(); }
+    catch (problem) { errors.push(problem.message); }
     finally { setBusy(false); }
+    setError(errors.join(' · '));
   }
 
   return <section className="surface import-card">
-    <h2>Import a local chapter</h2><p>Choose one DOCX, HTML, TXT, or Google Docs HTML ZIP file{story ? ` for ${fictionName(story)}` : ''}.</p>
-    <label className="drive-file">Chapter file <input type="file" aria-label="Chapter file" disabled={busy} accept=".docx,.html,.htm,.zip,.txt" onChange={importFile} /></label>
+    <h2>Import chapter files</h2><p>Choose one or more DOCX, HTML, TXT, or Google Docs HTML ZIP files{story ? ` for ${fictionName(story)}` : ''}.</p>
+    <label className="drive-file">Chapter files <input type="file" multiple disabled={busy} accept=".docx,.html,.htm,.zip,.txt" onChange={event => {
+      const files = Array.from(event.target.files);
+      event.target.value = '';
+      importFiles(files);
+    }} /></label>
+    <h3>Paste from Google Docs</h3>
+    <p>Copy a chapter from your document. Editing the pasted text switches to plain text.</p>
+    <label className="fiction-search">Chapter title<input value={title} onChange={event => setTitle(event.target.value)} /></label>
+    <textarea style={{width:'100%', font:'inherit'}} rows={6} aria-label="Chapter text" value={draft}
+      onChange={event => { setDraft(event.target.value); setRich(''); }}
+      onPaste={event => {
+        const text = event.clipboardData.getData('text/plain');
+        if (!text) return;
+        if (event.target.selectionEnd - event.target.selectionStart !== draft.length) return;
+        event.preventDefault();
+        setDraft(text);
+        setRich(event.clipboardData.getData('text/html'));
+      }} />
+    <div className="actions"><button type="button" className="primary-button" disabled={busy || !title.trim() || !draft.trim()}
+      onClick={() => importFiles([new File([rich || draft], title.trim() + (rich ? '.html' : '.txt'))])}>Import pasted chapter</button>
+      <button type="button" className="secondary" disabled={busy} onClick={() => { setTitle(''); setDraft(''); setRich(''); }}>Clear text</button></div>
+    {summary && <p role="status">{summary}</p>}
     {busy && <p role="status">Converting chapter…</p>}
     {error && <p className="message error" role="alert">{error}</p>}
     {result && <div className="import-result" role="status">
@@ -227,7 +259,7 @@ function App() {
     <Sidebar {...{ page, active, groups, link }} chapter={selected?.id} />
     <div className="atlas-body">
       <header className="atlas-topbar">
-        <nav className="breadcrumbs" aria-label="Breadcrumb"><a href="/">Workspace</a><span aria-hidden="true">/</span>
+        <nav className="breadcrumbs" aria-label="Breadcrumb"><a href="./">Workspace</a><span aria-hidden="true">/</span>
           {active && page !== 'library' && <><a href={link({ page: 'library', story: active })}>{fictionName(active)}</a><span aria-hidden="true">/</span></>}
           <span aria-current="page">{active && page === 'library' ? fictionName(active) : sectionNames[page]}</span></nav>
         <div className="topbar-right"><span className="local"><i aria-hidden="true" />Local library</span><ThemeOptions id="topbar-theme" theme={theme} onTheme={chooseTheme} /></div>
@@ -248,7 +280,7 @@ function App() {
               <a aria-current={route.source === 'local' ? 'page' : undefined} href={link({ page: 'import', story: active })}>Local file</a>
               <a aria-current={route.source === 'drive' ? 'page' : undefined} href={link({ page: 'import', source: 'drive', story: active })}>Google Drive</a>
             </nav>
-            {route.source === 'drive' ? publicBuild ? <BrowserDrive onRefresh={refreshChapters} link={link} /> :
+            {route.source === 'drive' ? publicBuild ? <><BrowserDrive onRefresh={refreshChapters} link={link} /><LocalImport api={api} onRefresh={refreshChapters} link={link} story={active === UNFILED ? undefined : active} /></> :
               <DrivePanel chapters={chapters} api={api} story={active === UNFILED ? undefined : active} onRefresh={refreshChapters}
                 onRead={id => navigate(link({ page: 'preview', chapter: id }))} /> :
               <><LocalSources api={api} onRefresh={refreshChapters} /><LocalImport api={api} onRefresh={refreshChapters} link={link} story={active === UNFILED ? undefined : active} /></>}

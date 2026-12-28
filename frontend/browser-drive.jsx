@@ -138,6 +138,7 @@ export function BrowserDrive({ onRefresh, link }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('');
+  const [folderUrl, setFolderUrl] = useState('');
   const [repeatConsent, setRepeatConsent] = useState(false);
   latestListener = onRefresh;
   useEffect(() => {
@@ -156,7 +157,15 @@ export function BrowserDrive({ onRefresh, link }) {
   }
   async function browse(next, view = mode) {
     setItems(await children(next.id, view));
+    setFilter('');
     setFolder(next);
+  }
+  async function openFolder() {
+    const id = folderUrl.trim().match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]+)\/?(?:[?#].*)?$/)?.[1];
+    if (!id) throw new Error('Paste a Google Drive folder link.');
+    const target = await (await drive('files/' + id, { fields: 'id,name,mimeType,trashed', supportsAllDrives: 'true' })).json();
+    if (target.trashed || target.mimeType !== folderMime) throw new Error('Choose an available Drive folder.');
+    await browse(target);
   }
   function connect(nextMode) {
     setMode(nextMode);
@@ -214,7 +223,7 @@ export function BrowserDrive({ onRefresh, link }) {
     setNotice(result.duplicate ? 'That chapter is already in your library.' : 'Chapter imported.');
   }
   return <section className="surface import-card"><h2>Google Drive</h2>
-    {!clientId ? <><p>To browse Drive or sync a folder and its subfolders, download Narrative Atlas and configure your own Google OAuth client. You can also import a folder from Google Drive for desktop.</p>
+    {!clientId ? <><p>This edition has no Google sign-in configured. Open Google Docs and paste your chapter below, or use File → Download → Microsoft Word (.docx) and select the downloaded files below.</p>
       <div className="actions">
         <a className="secondary" href="https://github.com/Rachakonda-Ravi/narrative-atlas#connect-your-own-google-drive">Drive setup and source code</a>
         <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a>
@@ -228,7 +237,9 @@ export function BrowserDrive({ onRefresh, link }) {
         <button type="button" className="secondary" disabled={busy || !oauth} onClick={() => connect('browse')}>Browse Drive</button>
         {folder && <button type="button" className="secondary" disabled={busy} onClick={disconnect}>Disconnect</button>}
       </div>
-      {folder && <><h3>{folder.name}</h3><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse(driveRoot))}>My Drive</button>
+      {folder && <><label className="worktool-search">Google Drive folder link<input type="url" value={folderUrl} onChange={event => setFolderUrl(event.target.value)} /></label>
+        <button type="button" className="secondary" disabled={busy || !folderUrl.trim()} onClick={() => run(openFolder)}>Open folder link</button>
+        <h3>{folder.name}</h3><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse(driveRoot))}>My Drive</button>
         {mode === 'browse' && <button type="button" className="secondary" disabled={busy} onClick={() => run(() => browse({ id: 'shared', name: 'Shared with me' }))}>Shared with me</button>}
         {!['root', 'shared'].includes(folder.id) && <button type="button" className="primary-button" disabled={busy} onClick={() => run(trackFolder)}>Import and sync this folder</button>}</div>
         <ul className="worktool-entry-list">{items.filter(item => (mode === 'browse' || item.mimeType === folderMime) &&
@@ -243,6 +254,6 @@ export function BrowserDrive({ onRefresh, link }) {
       {notice && <p role="status">{notice}</p>}
       {error && <p className="message error" role="alert">{error}</p>}
     </>}
-    <p><a href="/privacy.html">Privacy policy</a></p>
+    <p><a href="./privacy.html">Privacy policy</a></p>
   </section>;
 }

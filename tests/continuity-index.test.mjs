@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { auditFiction, datedRange } from '../backend/continuity-index.mjs';
+
+test('appearance changes link both chapters in story order and normalize equivalent colors', () => {
+  const chapter = (number, text) => ({ id: String(number), number, story: 'Harbor', passages: [{ text, paragraph: 3 }] });
+  const report = auditFiction([], [chapter(2, 'Mira’s eyes were green. Mira had grey hair.'),
+    chapter(1, 'Mira had blue eyes. Mira had gray hair.')]);
+  const changes = report.findings.filter(item => item.kind === 'character');
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].source.id, '2');
+  assert.equal(changes[0].compared.id, '1');
+  assert.equal(changes[0].compared.paragraph, 3);
+  assert.equal(datedRange('Date: 2025-02-29'), null);
+  assert.equal(datedRange('Date: 2024-02-29').start, '2024-02-29');
+});
 import { findReferenceSections, masterReferences, referenceSections } from '../shared/reference-reading.mjs';
 
 test('automatic chronology uses explicit dated rows and reports the original evidence', () => {

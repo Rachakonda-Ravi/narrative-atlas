@@ -4,7 +4,13 @@ import { filterChapters } from './fiction-library.jsx';
 import { fictionName } from '../shared/fiction.mjs';
 import { downloadChapterHtml } from './chapter-export.mjs';
 
-function ChapterOutput({ selected, tab, api }) {
+function ChapterOutput({ selected, tab, api, story }) {
+  const storageKey = 'atlas:ao3:' + story;
+  const [work, setWork] = useState(() => {
+    try { return localStorage.getItem(storageKey) || ''; } catch { return ''; }
+  });
+  const workId = work.trim().match(/^(?:https:\/\/archiveofourown\.org\/works\/)?([1-9]\d*)(?:\/chapters\/\d+)?\/?(?:[?#].*)?$/i)?.[1];
+  const destination = workId && 'https://archiveofourown.org/works/' + workId + '/chapters/new';
   const [chapter, setChapter] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -17,20 +23,38 @@ function ChapterOutput({ selected, tab, api }) {
     return () => controller.abort();
   }, [api, selected.id]);
 
-  async function copy() {
+  async function copy(open = false) {
     setError('');
     setNotice('');
+    let popup;
     try {
-      await navigator.clipboard.writeText(chapter.html);
-      setNotice('AO3 HTML copied.');
+      const writing = navigator.clipboard.writeText(chapter.html);
+      if (open) {
+        popup = window.open('about:blank', '_blank');
+        if (popup) popup.opener = null;
+      }
+      await writing;
+      if (open) {
+        try { localStorage.setItem(storageKey, workId); } catch {}
+        if (!popup || popup.closed) return setNotice('HTML copied. Use the Add Chapter link below.');
+        popup.location.replace(destination);
+      }
+      setNotice(open ? 'HTML copied. Paste into the AO3 HTML editor and preview before saving.' : 'AO3 HTML copied.');
     } catch {
+      popup?.close();
       setError('Clipboard access is unavailable. Download the HTML or copy it from Chapter preview.');
     }
   }
   return <>
     {chapter?.omittedImages > 0 && <p>{chapter.omittedImages} {chapter.omittedImages === 1 ? 'image was' : 'images were'} omitted during conversion.</p>}
+    {!ffn && <label className="fiction-search">AO3 work URL or ID
+      <input value={work} onChange={event => { setWork(event.target.value); setNotice(''); }} placeholder="https://archiveofourown.org/works/12345" />
+    </label>}
+    {!ffn && work && !workId && <p role="alert">Enter an AO3 work or chapter URL, or a numeric work ID.</p>}
     <div className="actions">
-      {!ffn && <button type="button" className="primary-button" disabled={!chapter} onClick={copy}>Copy AO3 HTML</button>}
+      {!ffn && <button type="button" className="primary-button" disabled={!chapter || !destination} onClick={() => copy(true)}>Copy HTML and open Add Chapter</button>}
+      {!ffn && <button type="button" className="secondary" disabled={!chapter} onClick={() => copy()}>Copy AO3 HTML</button>}
+      {!ffn && destination && <a target="_blank" rel="noreferrer" href={destination}>Add Chapter to work {workId}</a>}
       <button type="button" className={ffn ? 'primary-button' : 'secondary'} disabled={!chapter}
         onClick={() => downloadChapterHtml(chapter, tab)}>{ffn ? 'Download FanFiction.Net HTML' : 'Download AO3 HTML'}</button>
     </div>
@@ -120,7 +144,7 @@ export function PublishingPage({ selected, story, chapters, drafts, plans, tab, 
           <p>{tab === 'ffn' ?
             'Download a standalone HTML file. In FanFiction.Net, open Publish, then Doc Manager, and upload it as a Story document. Use Manage Stories to add the chapter to your work.' :
             'Copy the chapter HTML. Open your work on AO3, choose Add Chapter, paste into the HTML editor, and save a draft for review.'}</p>
-          {selected && <ChapterOutput key={`${selected.id}:${tab}`} {...{ selected, tab, api }} />}
+          {selected && <ChapterOutput key={`${selected.id}:${tab}`} {...{ selected, tab, api, story }} />}
           <div className="actions">
             {selected && <a className="secondary" href={link({ page: 'preview', chapter: selected.id, story })}>Open chapter preview and HTML</a>}
             {tab === 'ffn' ?

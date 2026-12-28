@@ -4,13 +4,17 @@ Narrative Atlas is a writing and publishing workspace for fanfiction authors pre
 
 [Open Narrative Atlas on Sites](https://narrative-atlas.guidingdock8.chatgpt.site)
 
+[Open Google Drive import on GitHub Pages](https://rachakonda-ravi.github.io/narrative-atlas/?page=import&source=drive). Choose a folder, sign in with the authorized Google account, browse or paste a folder link, then choose **Import and sync this folder**. Each hosting origin has a separate browser library.
+
 ## Browser edition
 
 Choose **Import**, then select a local folder. The browser keeps imported chapters and review records on the current device. The app reads supported files whose names start with Chapter, including nested folders. Browsers that grant directory access can refresh while the app is open. Other browsers can import a new snapshot by choosing the folder again.
 
-The hosted edition supports local folder import and chapter conversion. To browse or sync Drive, download the source and configure your own Google Cloud project using the walkthrough below.
+Both editions support local folder import and chapter conversion. The Pages release uses the publisher's Web client. Build it with `pnpm build:public --base /narrative-atlas/` and publish the contents of `dist/` under `docs/` on main with an empty `.nojekyll`. For a personal build configure your own client below.
 
 ## Prepare a chapter for publication
+
+The hosted Google Drive tab accepts pasted Google Docs chapters and multiple downloaded chapter files without sign-in. Editing a paste switches to plain text. For AO3, enter the work URL or ID and choose **Copy HTML and open Add Chapter**. Atlas remembers the work ID per fiction in this browser. Paste into the HTML editor, preview and save on AO3.
 
 1. Write your chapter in Google Docs, Word, or another editor. Import it as a local file or bring it in from Google Drive.
 2. Open the fiction in **Library**. Review the chapter's formatting, grammar, character evidence, timeline, and canon notes.

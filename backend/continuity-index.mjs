@@ -6,6 +6,12 @@ const monthDate = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?
 const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 export function datedRange(label) {
+  const iso = label.match(/^(?:(?:Date|Timeline|Scene date)\s*:\s*)?(\d{4}-\d{2}-\d{2})$/i);
+  if (iso) {
+    const date = new Date(iso[1]);
+    if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(iso[1])) return null;
+    return { start: iso[1], end: iso[1], date: label.trim() };
+  }
   const dates = [...label.matchAll(monthDate)];
   const fallbackYear = dates.at(-1)?.[3];
   if (!dates.length || !fallbackYear || dates.length > 2) return null;
@@ -240,6 +246,36 @@ function learnLore(records, chapters) {
   return { items: items.slice(0, 200), findings };
 }
 
+function appearanceChanges(chapters) {
+  const colors = 'blue|green|brown|hazel|gray|grey|amber|black|white|red|blonde?|silver|violet|golden';
+  const pattern = new RegExp("(?<![\\p{L}])(" + personName + ")(?: had (" + colors +
+    ") (eyes|hair)|[’']s (eyes were|hair was|eyes are|hair is) (" + colors + "))\\b(?![- ](?:and|or|with|in the light)\\b)", 'gu');
+  const previous = new Map();
+  const findings = [];
+  for (const chapter of [...chapters].sort((a, b) => Number(a.number) - Number(b.number))) {
+    const reported = new Set();
+    for (const passage of chapter.passages) {
+      for (const match of passage.text.matchAll(pattern)) {
+        const [quote, name, color, feature, possessive, adjective] = match;
+        if (genericSubject.test(name)) continue;
+        const trait = feature ?? possessive.split(' ')[0];
+        const value = (color ?? adjective).replace('grey', 'gray').replace('blonde', 'blond');
+        const key = JSON.stringify([chapter.story, name, trait]);
+        const prior = previous.get(key);
+        const source = fromChapter(chapter, passage);
+        if (prior && prior.source.id !== chapter.id && prior.value !== value && !reported.has(key)) {
+          findings.push({ kind: 'character', title: 'Check ' + name + '’s ' + trait,
+            detail: 'The color changes from ' + prior.value + ' to ' + value + '. Check for an intentional change or a shift in viewpoint.',
+            source, quote, compared: prior.source, comparedQuote: prior.quote });
+          reported.add(key);
+        }
+        previous.set(key, { source, quote, value });
+      }
+    }
+  }
+  return findings;
+}
+
 export function auditFiction(records, chapters) {
   const active = records.filter(record => !record.archived);
   const lore = active.filter(record => ['knowledge', 'learning'].includes(record.kind));
@@ -258,7 +294,8 @@ export function auditFiction(records, chapters) {
     return evidence ? [{ name: item.name, aliases: [item.name], ...evidence, inferred: true }] : [];
   });
   const learned = learnLore([...lore, ...active.filter(item => item.kind === 'canon')], chapters);
-  const findings = [...manual, ...dateFindings(events), ...characterFindings([...profiles, ...inferred], chapters), ...learned.findings, ...sourceFindings(active, chapters)];
+  const findings = [...manual, ...dateFindings(events), ...appearanceChanges(chapters),
+    ...characterFindings([...profiles, ...inferred], chapters), ...learned.findings, ...sourceFindings(active, chapters)];
   const grammar = chapters.flatMap(chapter => proofFindings(chapter.passages).map(item => ({ ...item, kind: 'grammar', detail: item.advice, source: fromChapter(chapter, item) })));
   const chapterChecks = chapters.map(chapter => ({ id: chapter.id, number: chapter.number, title: chapter.title,
     passages: chapter.passages.length, findings: { grammar: 0, timeline: 0, character: 0, lore: 0, canon: 0 } }));
