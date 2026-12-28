@@ -237,3 +237,47 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .actions { flex-wrap: wrap; }
 }
 .story-check-status { padding: 7px 10px 2px; color: var(--muted); font-size: .86rem; }
+
+:root[data-theme="ocean"] {
+  --canvas: #edf5fc; --sidebar: #dceaf7; --paper: #fcfeff; --field: #f4faff;
+  --ink: #142d43; --muted: #476076; --accent: #175d86; --accent-hover: #12486b;
+  --border: #bed2e3; --tint: #cce5f7;
+}
+:root[data-theme="plum"] {
+  --canvas: #f6f0fa; --sidebar: #eee1f3; --paper: #fffcff; --field: #faf5fc;
+  --ink: #39213f; --muted: #705675; --accent: #753b81; --accent-hover: #552b60;
+  --border: #decbe4; --tint: #e6d3ee;
+}
+:root[data-theme="amber"] {
+  --canvas: #fbf1df; --sidebar: #f4e2c5; --paper: #fffbf1; --field: #fff7e9;
+  --ink: #422a1d; --muted: #795843; --accent: #914517; --accent-hover: #723513;
+  --border: #e5cba6; --tint: #f4d7ae;
+}
+:root[data-theme="midnight"] {
+  color-scheme: dark;
+  --canvas: #111729; --sidebar: #172139; --paper: #1b2541; --field: #151d33;
+  --ink: #f1f3ff; --muted: #b7c4df; --accent: #a9caff; --accent-hover: #cfe2ff;
+  --border: #39496b; --tint: #2b3d62; --on-accent: #10182a;
+}
+:root:is([data-theme="ocean"],[data-theme="plum"],[data-theme="amber"],[data-theme="midnight"]) {
+  --green: var(--accent);
+  --hero-start: color-mix(in srgb, var(--accent) 55%, #101326);
+  --hero-end: color-mix(in srgb, var(--accent) 20%, #101326);
+}
+.atlas-app:is([data-layout="top"],[data-collapsed="true"]) { display: block; }
+.atlas-app[data-collapsed="true"] :is(.atlas-sidebar,.atlas-tabs) { display: none; }
+.atlas-tabs {
+  display: flex; overflow-x: auto; gap: .25rem; padding: .5rem .75rem 0;
+  background: var(--sidebar); scrollbar-width: thin;
+}
+.atlas-tabs a {
+  white-space: nowrap; padding: .65rem .9rem; border-radius: .55rem .55rem 0 0;
+  font-size: .9rem; color: var(--ink); text-decoration: none;
+}
+.atlas-tabs a:is(:hover,[aria-current]) { background: var(--paper); color: var(--accent); }
+.atlas-tabs a[aria-current] { box-shadow: inset 0 3px var(--accent); font-weight: 700; }
+.layout-toggle { flex: none; }
+.atlas-topbar { flex-wrap: wrap; padding-block: .5rem; }
+.atlas-topbar .breadcrumbs { flex: 1; }
+.settings-card .theme-select { display: inline-flex; margin: .5rem 1rem .5rem 0; }
+.secondary.delete-book { color: var(--danger); }

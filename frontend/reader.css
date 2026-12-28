@@ -60,6 +60,7 @@ button:disabled { cursor: wait; }
 .chapter-header:not(:has(h1)) { padding-bottom: 0; margin-bottom: 13px; border-bottom: 0; }
 .manuscript { font: 1.09rem/1.74 var(--serif); overflow-wrap: anywhere; }
 .manuscript p { margin: 0 0 .85em; }
+.manuscript p.scene-break { text-align: center; margin: 2em auto; break-after: avoid; }
 .manuscript h1, .manuscript h2, .manuscript h3 { line-height: 1.25; }
 .manuscript > :is(h1, h2, h3, h4, h5, h6):first-child { font: 400 clamp(2rem, 4vw, 3.35rem)/1.07 var(--serif); letter-spacing: -.045em; margin: 0 0 30px; padding-bottom: 26px; border-bottom: 1px solid #e7e2d7; }
 .manuscript a { color: #294e38; }

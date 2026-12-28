@@ -44,13 +44,14 @@ export function ChapterRows({ items, story, link, showPublish = false }) {
   </section>)}</div>;
 }
 
-export function FictionPage({ story, chapters, link }) {
+export function FictionPage({ story, chapters, link, onDelete }) {
   const [query, setQuery] = useState('');
   const visible = filterChapters(chapters, query);
   return <div className="page-content">
     <a className="text-link book-back" href={link({ page: 'library' })}>← All fiction</a>
     <PageHeading title={fictionName(story)} actions={<>
       <a className="secondary" href={link({ page: 'knowledge', story })}>Knowledge Vault</a>
+      <button type="button" className="secondary delete-book" onClick={onDelete}>Delete book</button>
       <a className="primary-button" href={link({ page: 'upload', story })}>Publishing &amp; schedule ↗</a>
     </>}>{countLabel(chapters.length)} in this fiction.</PageHeading>
     <section className="surface library-card">

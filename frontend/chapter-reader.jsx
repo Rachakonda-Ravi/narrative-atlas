@@ -27,7 +27,7 @@ export function ChapterReader({ selected, chapters, story, api, link, paragraph 
 
   useEffect(() => {
     if (!paragraph || !manuscript.current || view !== 'preview') return;
-    const passages = [...manuscript.current.querySelectorAll('p,h1,h2,h3,h4,h5,h6')].filter(element => element.textContent.trim());
+    const passages = [...manuscript.current.querySelectorAll('p:not(.scene-break),h1,h2,h3,h4,h5,h6')].filter(element => element.textContent.trim());
     const target = passages[paragraph - 1];
     if (!target) return;
     target.dataset.evidence = '';

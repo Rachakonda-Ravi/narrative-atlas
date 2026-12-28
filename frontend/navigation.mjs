@@ -45,5 +45,5 @@ export function routeHref({ page, chapter, story, source, tab, record, paragraph
   return params.size ? `${base}?${params}` : base;
 }
 
-export const themes = { system: 'System', light: 'Light', dark: 'Dark' };
+export const themes = { system: 'System', light: 'Light', dark: 'Dark', ocean: 'Ocean', plum: 'Plum', amber: 'Amber', midnight: 'Midnight' };
 export const readTheme = value => Object.hasOwn(themes, value) ? value : 'system';

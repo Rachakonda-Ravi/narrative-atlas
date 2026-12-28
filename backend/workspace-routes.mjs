@@ -4,7 +4,7 @@ import { Router, json, raw } from 'express';
 import { parseFragment } from 'parse5';
 import { fictionKey } from '../shared/fiction.mjs';
 import { locateEvidence } from '../shared/manuscript-review.mjs';
-import { getChapter, listChapters } from './library.mjs';
+import { deleteBook, getChapter, listChapters } from './library.mjs';
 import { createWorkspaceStore, WorkspaceError } from './workspace-store.mjs';
 import { generateText } from './workspace-ai.mjs';
 import { extractPdfReference } from './pdf-reference.mjs';
@@ -17,7 +17,7 @@ export function chapterPassages(html) {
   let paragraph = 0;
   const textOf = node => node.value ?? (node.tagName === 'br' ? '\n' : (node.childNodes ?? []).map(textOf).join(''));
   function visit(node) {
-    if (node.tagName === 'hr') { scene++; return; }
+    if (node.tagName === 'hr' || node.attrs?.some(attr => attr.name === 'class' && attr.value === 'scene-break')) { scene++; return; }
     if (node.tagName === 'p' || /^h[1-6]$/.test(node.tagName ?? '')) {
       const text = textOf(node).trim();
       if (text) result.push({ scene, paragraph: ++paragraph, text });
@@ -51,6 +51,11 @@ export function createWorkspaceRoutes({ drive } = {}) {
   }, json({ limit: '1mb' }));
 
   router.get('/fictions', (_request, response) => response.json({ fictions: store().fictionNames() }));
+  router.delete('/fictions', (request, response) => {
+    const story = request.query.story;
+    if (typeof story !== 'string' || !story || !store().knownStory(story)) throw new WorkspaceError('Choose a book from the library.', 404);
+    response.json(deleteBook(story));
+  });
   router.post('/fictions', (request, response) => response.status(201).json({ title: store().createFiction(request.body?.title) }));
   router.get('/records', (request, response) => response.json({ records: store().list(request.query.story ?? '', request.query.archived === '1') }));
   router.post('/records', (request, response) => response.status(201).json({ record: store().save(request.body) }));

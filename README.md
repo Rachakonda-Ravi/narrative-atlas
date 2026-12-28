@@ -14,6 +14,10 @@ Both editions support local folder import and chapter conversion. The Pages rele
 
 ## Prepare a chapter for publication
 
+Standalone ornamental dividers keep their visible characters and count as scene breaks in review. An AO3 work skin can target them with `#workskin p.scene-break`. Ordinary horizontal rules stay as `<hr>`.
+
+Open a book in Library and choose **Delete book** to remove its local chapters and notes. This stops sync for the associated folders, including folders shared with other books. You can select a folder again to resume importing it. Settings offers color themes and a choice of sidebar or top tabs. Use the header button to hide or restore navigation while reading.
+
 The hosted Google Drive tab accepts pasted Google Docs chapters and multiple downloaded chapter files without sign-in. Editing a paste switches to plain text. For AO3, enter the work URL or ID and choose **Copy HTML and open Add Chapter**. Atlas remembers the work ID per fiction in this browser. Paste into the HTML editor, preview and save on AO3.
 
 1. Write your chapter in Google Docs, Word, or another editor. Import it as a local file or bring it in from Google Drive.
@@ -32,7 +36,7 @@ You need a Google account, Git, Node.js 24 or later, and pnpm. One Google Cloud 
 1. In the [Google Cloud Console](https://console.cloud.google.com/), use the project picker to create a project. Give it a recognizable name, such as **Narrative Atlas Drive Test**. Select that project for each of the following steps.
 2. Open the [Google Drive API library page](https://console.cloud.google.com/apis/library/drive.googleapis.com) and select **Enable**. If it shows **Manage**, Drive API is already enabled.
 3. Go to **Google Auth Platform → Branding**. If Google shows **Get started**, select it. Enter your app name, a support email you control, and a developer contact email. Google can display the support address on the consent screen, so use a dedicated project address if you want to keep your personal email private.
-4. Go to **Audience**, choose **External**, and leave the publishing status as **Testing**. Under **Test users**, choose **Add users**, enter the Google account you will use in the demo, and save. Repeat for any invited testers.
+4. Go to **Audience**, choose **External**, and leave the publishing status as **Testing**. Under **Test users**, choose **Add users**, enter the Google account you will use for Drive, and save. Repeat for any invited testers.
 5. Go to **Data Access → Add or remove scopes**. Select or manually add the following scope, then choose **Update** and save the Data Access page.
 
    ```text
@@ -77,20 +81,7 @@ Open [the local Drive import page](http://localhost:4173/?page=import&source=dri
 
 ### 4. Try Browse Drive and recursive folder sync
 
-Create this sample folder in Google Drive. Put a paragraph of sample text in each Google Doc.
-
-```text
-Atlas Drive Demo/
-  Chapter 1 - Lighthouse
-  Act 1/
-    Chapter 2 - Storm
-  Outline
-```
-
-1. In **Import → Google Drive**, choose **Browse Drive**. Sign in with the test account and grant the read-only permission. Check that **My Drive** opens, navigate to **Atlas Drive Demo → Act 1**, and select **Chapter 2 - Storm** to import that single file.
-2. Choose **Choose a folder**, open **Atlas Drive Demo**, and select **Import and sync this folder**. Open **Library** and confirm that the folder import picked up Chapters 1 and 2, including the nested file. **Outline** is skipped because its name does not begin with **Chapter**. A separate single-file import can remain as an unfiled copy.
-3. Edit **Chapter 2 - Storm** in Drive or add **Chapter 3 - Harbor** under **Act 1**. Keep Atlas open in a visible tab. It checks watched folders roughly every 30 seconds while the Google session is active.
-4. To end the session, use **Disconnect**. Imported copies stay in the browser library. You can revoke the app's access through [Google Account connections](https://myaccount.google.com/connections).
+Choose **Import → Google Drive → Choose a folder**. Browse to the folder or paste its link, then choose **Import and sync this folder**. Open Library to review the imported chapters. While the tab is visible and signed in, Atlas checks for changes about every 30 seconds.
 
 If Google reports `origin_mismatch`, check the exact scheme, hostname, and port in **Clients**. If it reports `access_denied`, check which account signed in and whether it is on the test-user list. If the buttons cannot open sign-in, allow Google's pop-up for the app and try in a regular browser.
 

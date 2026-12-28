@@ -97,7 +97,7 @@ export async function convert(fileName, bytes) {
       source = await inspectArchive(bytes, true);
     } else {
       source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      if (extension === '.txt') source = source.split(/\r?\n/).map(line => /^\*{3,}$/.test(line.trim()) ? '<hr>' : `<p>${escapeHtml(line)}</p>`).join('\n');
+      if (extension === '.txt') source = source.split(/\r?\n/).map(line => `<p>${escapeHtml(line)}</p>`).join('\n');
     }
   } catch (error) {
     if (error instanceof ImportError) throw error;

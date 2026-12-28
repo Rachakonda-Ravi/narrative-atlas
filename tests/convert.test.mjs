@@ -2,6 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import JSZip from 'jszip';
 import { convert, ImportError, normalizeHtml } from '../backend/convert.mjs';
+import { chapterPassages } from '../backend/workspace-routes.mjs';
+
+test('decorated scene breaks keep visible text, styling and evidence positions', async () => {
+  const { html } = normalizeHtml('<p>Before.</p><p align="center"><strong>****</strong></p><p>Middle.</p>' +
+    '<p>╰(*°▽°*)╯</p><p>Later.</p><p><span>☆*: .｡. </span><span>o(≧▽≦)o</span> .｡.:*☆</p><p>After **** midnight.</p>');
+  assert.equal(html.match(/class="scene-break"/g).length, 3);
+  assert.ok(html.includes('<strong>****</strong>'));
+  assert.ok(html.includes('☆*: .｡. o(≧▽≦)o .｡.:*☆'));
+  assert.deepEqual(chapterPassages(html).map(item => [item.scene, item.paragraph]), [[1,1],[2,2],[3,3],[4,4]]);
+  const plain = await convert('Chapter 4.txt', Buffer.from('Before.\n* * *\nAfter.'));
+  assert.match(plain.html, /role="separator">\* \* \*<\/p>/);
+});
 
 test('normalizes Google Docs formatting while retaining text and scene breaks', () => {
   const output = normalizeHtml(`<!doctype html><html><head><style>.emphasis{font-style:italic}</style></head><body>

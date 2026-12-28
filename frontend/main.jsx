@@ -7,6 +7,7 @@ import { BrowserDrive } from './browser-drive.jsx';
 import { FictionPage, FictionShelf } from './fiction-library.jsx';
 import { PublishingPage } from './publishing.jsx';
 import { Sidebar } from './sidebar.jsx';
+import { updateBrowser } from './browser-storage.mjs';
 import { FictionForm, workspacePath } from './workspace-records.jsx';
 import { WorkspaceTools } from './workspace-tools.jsx';
 import { LocalSources, useFolderMonitoring } from './local-sources.jsx';
@@ -117,6 +118,8 @@ function App() {
   const [search, setSearch] = useState(() => window.location.search);
   const route = readRoute(search);
   const [theme, setTheme] = useState(initialTheme);
+  const [layout, setLayout] = useState(() => localValue('atlas.layout') === 'top' ? 'top' : 'side');
+  const [collapsed, setCollapsed] = useState(() => localValue('atlas.collapsed') === 'true');
   const [chapters, setChapters] = useState([]);
   const [fictionNames, setFictionNames] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -131,6 +134,8 @@ function App() {
   const groups = useMemo(() => buildFictions(chapters, fictionNames), [chapters, fictionNames]);
   const requested = chapters.find(chapter => chapter.id === route.chapter);
   const active = groups.has(route.story) ? route.story : requested ? fictionKey(requested) : null;
+  const [sidebarStory, setSidebarStory] = useState(null);
+  useEffect(() => { if (active) setSidebarStory(active); }, [active]);
   const storyChapters = useMemo(() => active ? groupByAct(groups.get(active)).flatMap(group => group.items) : [], [active, groups]);
   const featured = chapters.find(chapter => chapter.id === localValue(chapterKey)) ??
     chapters[0];
@@ -145,7 +150,10 @@ function App() {
     if (next.href === window.location.href) return;
     window.history.pushState(null, '', next);
     setSearch(next.search);
+    const sidebar = document.querySelector('.atlas-sidebar');
+    const offset = sidebar?.scrollTop;
     window.scrollTo(0, 0);
+    if (sidebar) requestAnimationFrame(() => { sidebar.scrollTop = offset; });
   }
 
   function followInternalLink(event) {
@@ -153,7 +161,7 @@ function App() {
     const anchor = event.target.closest('a[href]');
     if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
     const url = new URL(anchor.href);
-    if (url.origin !== window.location.origin || url.pathname !== '/' || url.hash) return;
+    if (url.origin !== window.location.origin || url.pathname !== new URL('.', location.href).pathname || url.hash) return;
     event.preventDefault();
     navigate(url);
   }
@@ -176,6 +184,7 @@ function App() {
     channel.onmessage = () => {
       setAuditRevision(value => value + 1);
       api('/api/chapters').then(setChapters).catch(() => {});
+      api(`${workspacePath}/fictions`).then(result => setFictionNames(result.fictions)).catch(() => {});
     };
     return () => { channel.close(); changeChannel.current = null; };
   }, []);
@@ -234,7 +243,7 @@ function App() {
     const apply = () => {
       document.documentElement.dataset.theme = theme;
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content',
-        theme === 'dark' || (theme === 'system' && media.matches) ? '#191c18' : '#f3f1e8');
+        getComputedStyle(document.body).backgroundColor);
     };
     apply();
     media.addEventListener('change', apply);
@@ -254,11 +263,32 @@ function App() {
     setTheme(value);
   }
 
-  return <div className="atlas-app" onClick={followInternalLink}>
+  async function deleteBook() {
+    if (!active || !window.confirm(`Delete “${fictionName(active)}” and its ${storyChapters.length} chapters, notes and review history from this library? Sync will stop for folders containing this book. Original files stay in place. This cannot be undone.`)) return;
+    try {
+      const { sources } = await api(`${workspacePath}/fictions?${new URLSearchParams({ story: active })}`, { method: 'DELETE' });
+      setPlans(items => items.filter(plan => !storyChapters.some(chapter => chapter.id === plan.chapter_id)));
+      setFictionNames(names => names.filter(name => name !== active));
+      setChapters(items => items.filter(item => fictionKey(item) !== active));
+      navigate(link('library'));
+      onRecordsChanged();
+      if (sources.length) {
+        await updateBrowser('local-folders', items => (items ?? []).filter(item => !sources.includes(item.id)));
+        await updateBrowser('google-drive-folders', items => (items ?? []).filter(item => !sources.includes(item.source)));
+      }
+      try { localStorage.removeItem('atlas:ao3:' + active); } catch {}
+    } catch (error) { setProblem(error.message); }
+  }
+
+  return <div className="atlas-app" data-layout={layout} data-collapsed={collapsed} onClick={followInternalLink}>
     <a className="skip-link" href="#atlas-main">Skip to content</a>
-    <Sidebar {...{ page, active, groups, link }} chapter={selected?.id} />
+    <Sidebar {...{ page, active, groups, link, layout }} sidebarStory={active ?? (groups.has(sidebarStory) ? sidebarStory : null)} chapter={selected?.id} />
     <div className="atlas-body">
       <header className="atlas-topbar">
+        <button type="button" className="secondary layout-toggle" aria-expanded={!collapsed} onClick={() => {
+          saveLocal('atlas.collapsed', String(!collapsed));
+          setCollapsed(!collapsed);
+        }}>{collapsed ? 'Show' : 'Hide'} {layout === 'top' ? 'tabs' : 'sidebar'}</button>
         <nav className="breadcrumbs" aria-label="Breadcrumb"><a href="./">Workspace</a><span aria-hidden="true">/</span>
           {active && page !== 'library' && <><a href={link({ page: 'library', story: active })}>{fictionName(active)}</a><span aria-hidden="true">/</span></>}
           <span aria-current="page">{active && page === 'library' ? fictionName(active) : sectionNames[page]}</span></nav>
@@ -271,7 +301,7 @@ function App() {
         {audit?.error && ['continuity', 'timeline', 'characters'].includes(page) && <p className="message error" role="alert">{audit.error}</p>}
         {page === 'home' ? <Dashboard {...{ chapters, groups, featured, drive, drafts, plans, link, loading, audits }} /> :
           page === 'library' ? loading ? <p className="empty" role="status">Opening library…</p> :
-            active ? <FictionPage key={active} story={active} chapters={storyChapters} link={link} /> : <FictionShelf groups={groups} link={link}>
+            active ? <FictionPage key={active} story={active} chapters={storyChapters} link={link} onDelete={deleteBook} /> : <FictionShelf groups={groups} link={link}>
               <FictionForm api={api} onCreated={title => { setFictionNames(previous => [...previous, title]); navigate(link({ page: 'library', story: title })); }} />
             </FictionShelf> :
           page === 'import' ? <div className="page-content">
@@ -294,7 +324,15 @@ function App() {
               <FictionShelf groups={groups} link={link} title="Publishing" purpose="upload" tab={route.tab} /> :
           page === 'settings' ? <div className="page-content"><PageHeading title="Settings">Set up the workspace on this device.</PageHeading>
             <section className="surface settings-card"><h2>Appearance</h2><p>System follows the device’s light or dark setting.</p>
-              <ThemeOptions id="settings-theme" theme={theme} onTheme={chooseTheme} /></section>
+              <ThemeOptions id="settings-theme" theme={theme} onTheme={chooseTheme} />
+              <label className="theme-select">Navigation
+                <select value={layout} onChange={event => {
+                  setLayout(event.target.value);
+                  saveLocal('atlas.layout', event.target.value);
+                  setCollapsed(false);
+                  saveLocal('atlas.collapsed', 'false');
+                }}><option value="side">Sidebar</option><option value="top">Top tabs</option></select>
+              </label></section>
             <section className="surface settings-card"><h2>Connections</h2>
               <div className="actions"><a className="secondary" href={link({ page: 'import', source: 'drive' })}>Google Drive</a>{!publicBuild && <a className="secondary" href={link('upload')}>AO3 publishing</a>}</div></section>
           </div> : <WorkspaceTools {...{ page, groups, route, api, link, loading, onRecordsChanged }} name={sectionNames[page]} story={active}

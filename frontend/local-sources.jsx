@@ -45,8 +45,11 @@ async function scan(folder, api, supplied) {
   } finally { openScans.delete(folder.id); }
 }
 
-function saveFolder(folder) {
-  return updateBrowser(key, existing => [...(existing ?? []).filter(item => item.id !== folder.id), folder]);
+function saveFolder(folder, background = false) {
+  return updateBrowser(key, (existing = []) => {
+    if (background && !existing.some(item => item.id === folder.id)) return existing;
+    return [...existing.filter(item => item.id !== folder.id), folder];
+  });
 }
 
 export function useFolderMonitoring(api, onRefresh) {
@@ -66,8 +69,8 @@ export function useFolderMonitoring(api, onRefresh) {
           if (!folder.handle) continue;
           try {
             const updated = await scan(folder, api);
-            if (updated) { changed ||= Boolean(updated.changed); await saveFolder(updated); }
-          } catch (error) { await saveFolder({ ...folder, errors: [error.message], changed: false }); }
+            if (updated) { changed ||= Boolean(updated.changed); await saveFolder(updated, true); }
+          } catch (error) { await saveFolder({ ...folder, errors: [error.message], changed: false }, true); }
         }
         const drive = await api('/api/folders/drive').catch(() => null);
         const stamp = drive?.folders.filter(folder => folder.checkedAt).map(folder => folder.checkedAt).join('/');

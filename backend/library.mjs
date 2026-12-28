@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { withSceneBreaks } from '../shared/chapter-html.mjs';
+import { fictionKey } from '../shared/fiction.mjs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -81,7 +83,10 @@ export async function addChapter(bytes, fileName, { dedupeByStory, tracking, pla
 export function getChapter(id) {
   if (!readerId.test(id)) return null;
   const row = library().prepare('SELECT chapter FROM chapters WHERE id = ?').get(id);
-  return row ? JSON.parse(row.chapter) : null;
+  if (!row) return null;
+  const chapter = JSON.parse(row.chapter);
+  chapter.html = withSceneBreaks(chapter.html);
+  return chapter;
 }
 
 export function listChapters() {
@@ -99,6 +104,42 @@ export function listChapters() {
 
 export function folderEntries(source) {
   return library().prepare('SELECT path, id, revision FROM folder_chapters WHERE source=?').all(source);
+}
+
+export function deleteBook(story) {
+  const db = library();
+  const plans = fileURLToPath(new URL('ao3-drafts.sqlite', localPath));
+  let attachedPlans = false;
+  db.prepare('ATTACH DATABASE ? AS workspace').run(fileURLToPath(new URL('workspace.sqlite', localPath)));
+  try {
+    if (existsSync(plans)) {
+      db.prepare('ATTACH DATABASE ? AS publishing').run(plans);
+      attachedPlans = true;
+    }
+    db.exec('BEGIN IMMEDIATE');
+    const sources = new Set();
+    const chapters = db.prepare("SELECT id, json_extract(chapter,'$.story') AS story FROM chapters").all();
+    for (const chapter of chapters) {
+      if (fictionKey(chapter) !== story) continue;
+      if (attachedPlans) db.prepare('DELETE FROM publishing.ao3_release_plans WHERE chapter_id=?').run(chapter.id);
+      for (const row of db.prepare('SELECT source FROM folder_chapters WHERE id=?').all(chapter.id)) sources.add(row.source);
+      for (const table of ['folder_chapters', 'tracked_chapters', 'chapter_sources', 'chapters']) {
+        db.prepare('DELETE FROM ' + table + ' WHERE id=?').run(chapter.id);
+      }
+    }
+    for (const source of sources) db.prepare('DELETE FROM folder_scans WHERE source=?').run(source);
+    db.prepare('DELETE FROM workspace.workspace_revisions WHERE record_id IN (SELECT id FROM workspace.workspace_records WHERE story=?)').run(story);
+    db.prepare('DELETE FROM workspace.workspace_records WHERE story=?').run(story);
+    db.prepare('DELETE FROM workspace.workspace_fictions WHERE title=?').run(story);
+    db.exec('COMMIT');
+    return { sources: [...sources] };
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    if (attachedPlans) db.exec('DETACH DATABASE publishing');
+    db.exec('DETACH DATABASE workspace');
+  }
 }
 
 export function commitFolderScan(source, claims) {

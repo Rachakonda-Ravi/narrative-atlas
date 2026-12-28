@@ -7,6 +7,27 @@ const aliases = { b: 'strong', i: 'em', strike: 's' };
 
 export class ImportError extends Error {}
 
+// Match complete standalone lines, including expressions split across styled runs.
+function isDivider(text, centered) {
+  const line = text.replace(/[\s\u200b\ufeff]/gu, '');
+  if (line.length < 3 || line.length > 100) return false;
+  if (/^(?:[*＊]{3,}|[✦✧★☆❦❧◆◇•⁂✶✻✽]{3,}|[─━—_-]{3,})$/u.test(line)) return true;
+  if (/^╰\([*＊]*°▽°[*＊]*\)╯$/u.test(line)) return true;
+  if (/^☆[*＊]*[:：][.｡。]*o\(≧▽≦\)o[.｡。]*[:：][*＊]*☆$/u.test(line)) return true;
+  return centered && /^(?:╰\(.+\)╯|☆.+☆|✦.+✦)$/u.test(line) && !/[\p{L}\p{N}]/u.test(line);
+}
+
+const dividerStart = '<p class="scene-break" align="center" role="separator">';
+
+// Earlier library entries contain sanitized HTML without the scene-break class.
+export function withSceneBreaks(html) {
+  return html.replace(/<p( align="(?:center|right|justify)")?>([^]*?)<\/p>/g, (original, align, content) => {
+    if (content.length > 1200 || /<a\b/i.test(content)) return original;
+    const text = content.replace(/<\/?(?:strong|em|u|s|sup|sub)>/g, '').replace(/^<br>|<br>$/g, '');
+    return isDivider(text, align === ' align="center"') ? dividerStart + content + '</p>' : original;
+  });
+}
+
 export function escapeHtml(value) {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
@@ -90,6 +111,7 @@ export function normalizeHtml(source, sceneBreakMarker) {
     const childEmitted = new Set(emitted);
     if (['strong', 'em', 'u', 's', 'sup', 'sub'].includes(tag)) childEmitted.add(tag);
     if (block.has(tag)) words.push(' ');
+    const wordStart = words.length;
     const content = (node.childNodes ?? []).map(child => render(child, marks, childEmitted, depth + 1)).join('');
     if (block.has(tag)) words.push(' ');
     if (!allowed.has(tag)) return content;
@@ -97,6 +119,11 @@ export function normalizeHtml(source, sceneBreakMarker) {
 
     const outputAttrs = [];
     const alignment = attrs.align ?? styles.get('text-align');
+    if (tag === 'p' && content.length <= 1200 && !content.includes('<a ') &&
+        isDivider(words.slice(wordStart).join(''), alignment?.toLowerCase() === 'center')) {
+      words.length = wordStart;
+      return dividerStart + content + '</p>\n';
+    }
     if (block.has(tag) && /^(center|right|justify)$/i.test(alignment ?? '')) outputAttrs.push(`align="${alignment.toLowerCase()}"`);
     if (tag === 'a') {
       if (/^(https?:\/\/|mailto:|#[\w.-]+)/i.test(attrs.href ?? '')) outputAttrs.push(`href="${escapeHtml(attrs.href)}"`);

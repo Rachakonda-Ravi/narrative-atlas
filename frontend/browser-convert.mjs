@@ -57,7 +57,7 @@ export async function convertBrowser(name, file) {
     }
   } else if (['html', 'htm', 'txt'].includes(extension)) {
     source = await file.text();
-    if (extension === 'txt') source = source.split(/\r?\n/).map(line => /^\*{3,}$/.test(line.trim()) ? '<hr>' : `<p>${escapeHtml(line)}</p>`).join('\n');
+    if (extension === 'txt') source = source.split(/\r?\n/).map(line => `<p>${escapeHtml(line)}</p>`).join('\n');
   } else throw new Error('Choose a DOCX, HTML, TXT, or Google Docs HTML ZIP file.');
   const chapter = normalizeHtml(source, marker);
   if (!chapter.wordCount) throw new Error('No readable chapter text was found.');

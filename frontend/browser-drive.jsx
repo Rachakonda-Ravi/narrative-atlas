@@ -211,6 +211,7 @@ export function BrowserDrive({ onRefresh, link }) {
   async function trackFolder() {
     if (!access?.account) throw new Error('Sign in to resume Google Drive sync.');
     const track = { id: folder.id, account: access.account, source: `drive:${access.account}:${folder.id}` };
+    await publicApi(`/api/folders/local/${encodeURIComponent(track.source)}`, { method: 'PUT' });
     await updateBrowser(tracksKey, existing => [...(existing ?? []).filter(item => item.source !== track.source), track]);
     const result = await sync(track);
     if (result) { setNotice(`${result.count} chapters in the library.`); setError(result.errors.slice(0, 4).join(' ')); }
@@ -223,8 +224,9 @@ export function BrowserDrive({ onRefresh, link }) {
     setNotice(result.duplicate ? 'That chapter is already in your library.' : 'Chapter imported.');
   }
   return <section className="surface import-card"><h2>Google Drive</h2>
-    {!clientId ? <><p>This edition has no Google sign-in configured. Open Google Docs and paste your chapter below, or use File → Download → Microsoft Word (.docx) and select the downloaded files below.</p>
+    {!clientId ? <><p>Sign in on the GitHub Pages edition to import a Drive folder and its subfolders. That edition keeps a separate library in your browser. To import here, paste from Google Docs or select downloaded files below.</p>
       <div className="actions">
+        <a className="primary-button" href="https://rachakonda-ravi.github.io/narrative-atlas/?page=import&source=drive" target="_blank" rel="noopener noreferrer">Open Drive import on GitHub Pages</a>
         <a className="secondary" href="https://github.com/Rachakonda-Ravi/narrative-atlas#connect-your-own-google-drive">Drive setup and source code</a>
         <a className="secondary" href={link({ page: 'import' })}>Choose a local folder</a>
       </div></> : <>

@@ -1,4 +1,5 @@
 import { auditFiction } from '../backend/continuity-index.mjs';
+import { withSceneBreaks } from '../shared/chapter-html.mjs';
 import { chapterPlacement, firstChapterLines } from '../shared/folder-import.mjs';
 import { fictionKey } from '../shared/fiction.mjs';
 import { locateEvidence } from '../shared/manuscript-review.mjs';
@@ -15,9 +16,9 @@ const fail = message => { throw new Error(message); };
 function chapterPassages(html) {
   let scene = 1;
   const passages = [];
-  const work = new DOMParser().parseFromString(html, 'text/html');
+  const work = new DOMParser().parseFromString(withSceneBreaks(html), 'text/html');
   for (const element of work.querySelectorAll('hr,p,h1,h2,h3,h4,h5,h6')) {
-    if (element.tagName === 'HR') scene++;
+    if (element.matches('hr,.scene-break')) scene++;
     else if (element.textContent.trim()) passages.push({ scene, paragraph: passages.length + 1, text: element.textContent.trim() });
   }
   return passages;
@@ -36,6 +37,7 @@ async function storeChapter(name, bytes, { story, tracking, signal } = {}) {
   await updateBrowser(storageKey, data => {
     signal?.throwIfAborted();
     const state = data ?? initial();
+    if (tracking && state.pausedSources?.includes(tracking.source)) fail('Folder sync stopped. Choose the folder again to resume.');
     if (tracking) story = chapterPlacement({ name, firstLines: firstChapterLines(converted.html), folders: tracking.path.split('/').slice(0, -1),
       known: [...state.fictions, ...currentChapters(state).map(item => item.story).filter(Boolean)] });
     const existing = state.chapters.find(item => item.hash === hash && item.story === story && item.fileName === name &&
@@ -54,6 +56,27 @@ export async function publicApi(path, options = {}) {
   const route = url.pathname;
   const method = options.method ?? 'GET';
   const story = url.searchParams.get('story') ?? '';
+  if (route === '/api/workspace/fictions' && method === 'DELETE') {
+    if (!story) fail('Choose a book to delete.');
+    let sources;
+    await updateBrowser(storageKey, saved => {
+      const state = saved ?? initial();
+      const removed = state.chapters.filter(item => fictionKey(item) === story);
+      const ids = new Set(removed.map(item => item.id));
+      sources = [...new Set(removed.map(item => item.tracking?.source).filter(Boolean))];
+      state.pausedSources = [...new Set([...(state.pausedSources ?? []), ...sources])];
+      state.chapters = state.chapters.filter(item => !ids.has(item.id));
+      state.fictions = state.fictions.filter(name => name !== story);
+      state.records = state.records.filter(item => item.story !== story);
+      state.revisions = state.revisions.filter(item => item.story !== story);
+      state.plans = (state.plans ?? []).filter(plan => !ids.has(plan.chapter_id));
+      for (const source of sources) {
+        state.folders[source] = (state.folders[source] ?? []).filter(entry => !ids.has(entry.id));
+      }
+      return state;
+    });
+    return { sources };
+  }
   if (route === '/api/chapters' && method === 'POST') return storeChapter(headerValue(options, 'x-file-name'), options.body,
     { story: headerValue(options, 'x-fiction') || undefined, signal: options.signal });
   if (route === '/api/folders/local' && method === 'POST') return { id: `local:${crypto.randomUUID()}` };
@@ -61,6 +84,14 @@ export async function publicApi(path, options = {}) {
   const folder = route.match(/^\/api\/folders\/local\/([^/]+)(?:\/(file|commit))?$/);
   const sourceId = folder && decodeURIComponent(folder[1]);
   if (folder && !/^(?:local:[a-f0-9-]{36}|drive:[\w-]{1,200}(?::[\w-]{1,200})?)$/i.test(sourceId)) fail('Invalid folder source.');
+  if (folder && method === 'PUT' && !folder[2]) {
+    await updateBrowser(storageKey, saved => {
+      const state = saved ?? initial();
+      state.pausedSources = state.pausedSources?.filter(id => id !== sourceId);
+      return state;
+    });
+    return {};
+  }
   if (folder?.[2] === 'file' && method === 'POST') {
     const relative = headerValue(options, 'x-relative-path');
     return storeChapter(relative.split('/').at(-1), options.body, { signal: options.signal,
@@ -72,6 +103,7 @@ export async function publicApi(path, options = {}) {
     const state = await updateBrowser(storageKey, data => {
       options.signal?.throwIfAborted();
       const state = data ?? initial();
+      if (state.pausedSources?.includes(sourceId)) fail('Folder sync stopped.');
       const current = new Map();
       for (const chapter of state.chapters.filter(item => item.tracking?.source === sourceId)) current.set(chapter.tracking.path, chapter);
       state.folders[sourceId] = [...new Set(paths)].flatMap(path => {
@@ -133,7 +165,8 @@ export async function publicApi(path, options = {}) {
   if (route === '/api/chapters') return chapters.map(({ html, hash, tracking, ...chapter }) => chapter);
   if (route.startsWith('/api/chapters/')) {
     const chapter = state.chapters.find(item => item.id === route.split('/').at(-1));
-    return chapter ?? fail('Chapter not found.');
+    if (!chapter) fail('Chapter not found.');
+    return { ...chapter, html: withSceneBreaks(chapter.html) };
   }
   if (route === '/api/workspace/fictions') return { fictions: state.fictions };
   if (route === '/api/workspace/records') return { records: state.records.filter(item => item.story === story && (!item.archived || url.searchParams.has('archived'))) };

@@ -39,7 +39,7 @@ function StoryLinks({ groups, active, page, chapter, link }) {
   </section>;
 }
 
-export function Sidebar({ page, chapter, active, groups, link }) {
+export function Sidebar({ page, chapter, active, groups, link, layout, sidebarStory }) {
   const [openGroups, setOpenGroups] = useState(initialOpen);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -50,6 +50,15 @@ export function Sidebar({ page, chapter, active, groups, link }) {
       return updated;
     });
   }
+
+  function destination(id) {
+    const story = ['home', 'library', 'import', 'settings', 'extensions'].includes(id) ? undefined : active;
+    return link({ page: id, story });
+  }
+  if (layout === 'top') return <nav className="atlas-tabs" aria-label="Narrative Atlas">
+    {sections.flatMap(section => section.items).map(([id, name]) =>
+      <a key={id} href={destination(id)} aria-current={page === id ? 'page' : undefined}>{name}</a>)}
+  </nav>;
 
   return <aside className={`atlas-sidebar${mobileOpen ? ' is-open' : ''}`}>
     <a className="brand" href="./"><span className="brand-mark" aria-hidden="true">N</span><span>Narrative Atlas</span></a>
@@ -62,14 +71,13 @@ export function Sidebar({ page, chapter, active, groups, link }) {
           {section.label}<span aria-hidden="true">{openGroups[section.label] ? '▾' : '▸'}</span></button></h2>
           <div id={`section-${index}`} hidden={!openGroups[section.label]}>
             {section.items.map(([id, name, glyph]) => {
-              const scope = ['home', 'library', 'import', 'settings', 'extensions'].includes(id) ? undefined : active;
-              return <a key={id} href={link({ page: id, story: scope })} aria-current={page === id && (id !== 'library' || !active) ? 'page' : undefined}>
+              return <a key={id} href={destination(id)} aria-current={page === id && (id !== 'library' || !active) ? 'page' : undefined}>
                 <span className="nav-glyph" aria-hidden="true">{glyph}</span> {name}
               </a>;
             })}
           </div>
         </section>
-        {index === 0 && active && <StoryLinks key={active} {...{ groups, active, page, chapter, link }} />}
+        {index === 0 && sidebarStory && <StoryLinks key={sidebarStory} active={sidebarStory} {...{ groups, page, chapter, link }} />}
       </React.Fragment>)}
     </nav>
   </aside>;

@@ -48,10 +48,13 @@ export function createFolderSync(drive) {
           if (old) claims.push(old);
         }
       }
+      if (!folderSettings('drive:').some(item => item.id === folder.id)) return;
       commitFolderScan(folder.id, claims);
       saveFolderSetting({ ...folder, name: root.name, count: claims.length, added, failures: failures.slice(0, 12), checkedAt: new Date().toISOString() });
     } catch (error) {
-      saveFolderSetting({ ...folder, failures: [error.message], checkedAt: new Date().toISOString() });
+      if (folderSettings('drive:').some(item => item.id === folder.id)) {
+        saveFolderSetting({ ...folder, failures: [error.message], checkedAt: new Date().toISOString() });
+      }
     }
   }
 
